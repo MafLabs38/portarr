@@ -91,8 +91,12 @@ public static class AccountResourceMapper
     public static MeResource ToMe(this ClaimsPrincipal user) =>
         new(user.UserId(), user.Identity?.Name ?? string.Empty, user.FindFirstValue(PortarrClaims.DisplayName) ?? string.Empty, user.FindFirstValue(ClaimTypes.Role) ?? string.Empty, user.PermissionsOf(), AvatarUrl(user.UserId(), user.FindFirstValue(PortarrClaims.Avatar)), user.AuthMethod());
 
-    public static UserResource ToResource(this AccountUser user, DateTimeOffset now) =>
-        new(user.Id, user.Username, user.DisplayName, user.RoleId, user.Role, AvatarUrl(user.Id, user.AvatarFile), user.Created, user.LastLogin, user.Disabled, user.LockoutEnd is { } until && until > now ? until : null, user.ExternalSubject);
+    /// <summary>
+    /// The user as the API shows it. <paramref name="issuer"/> is the identity provider configured now (D-136): a link made
+    /// with another one opens nothing, so it is shown as no link and the subject can be linked again.
+    /// </summary>
+    public static UserResource ToResource(this AccountUser user, DateTimeOffset now, string? issuer) =>
+        new(user.Id, user.Username, user.DisplayName, user.RoleId, user.Role, AvatarUrl(user.Id, user.AvatarFile), user.Created, user.LastLogin, user.Disabled, user.LockoutEnd is { } until && until > now ? until : null, issuer is not null && user.ExternalIssuer == issuer ? user.ExternalSubject : null);
 
     public static RoleResource ToResource(this RoleDefinition role) => new(role.Id, role.Name, role.Description, role.BuiltIn, role.Permissions, role.Users);
 

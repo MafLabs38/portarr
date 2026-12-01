@@ -53,7 +53,7 @@ internal sealed class UserRow
     /// <summary>The subject (<c>sub</c>) of the linked external identity, or null.</summary>
     public string? ExternalSubject { get; set; }
 
-    public AccountUser ToUser() => new(Id, Username, DisplayName, RoleId, RoleName, AvatarFile, Iso.Parse(Created), Iso.ParseOrNull(LastLogin), Disabled, Iso.ParseOrNull(LockoutEnd), ExternalSubject);
+    public AccountUser ToUser() => new(Id, Username, DisplayName, RoleId, RoleName, AvatarFile, Iso.Parse(Created), Iso.ParseOrNull(LastLogin), Disabled, Iso.ParseOrNull(LockoutEnd), ExternalSubject, ExternalIssuer);
 }
 
 /// <summary>What a new user is made of.</summary>

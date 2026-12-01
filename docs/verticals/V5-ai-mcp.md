@@ -68,7 +68,7 @@ Four more read-only tools describe the operator's own MCP servers and how to ins
 
 ### Security model (D-70)
 
-- **Off by default.** `PORTARR__MCP__ENABLED=true` maps `/mcp`. Since V7 (D-97) a call needs a per-user API key (Account, API keys), the chat runner's token, or the deprecated `PORTARR__MCP__APIKEY` (optional, at least 32 characters when set; acts as a `system` principal limited to the view permissions, plus `catalog.write` while the write tools are on, D-97; it never holds `mcp.use`). Each tool needs the permission of the page it mirrors (D-98).
+- **Off by default.** `PORTARR__MCP__ENABLED=true` maps `/mcp`. Since V7 (D-97) a call needs a per-user API key (Account, API keys), the chat runner's token, or the deprecated `PORTARR__MCP__APIKEY` (optional, at least 32 characters when set; acts as a `system` principal limited to the view permissions, plus `catalog.write` while the write tools are on, D-97; it never holds `mcp.use`), or, when `PORTARR__MCP__OAUTH__AUTHORITY` and `PORTARR__MCP__OAUTH__RESOURCE` are set, an OAuth access token linked to an account (D-136, [Connecting](#connecting)). Each tool needs the permission of the page it mirrors (D-98).
 - **API key** in `X-Api-Key` or `Authorization: Bearer`; SHA-256 of both sides compared with `CryptographicOperations.FixedTimeEquals` (no content or length timing leak). Missing or wrong: **401** with `WWW-Authenticate: Bearer realm="portarr-mcp"`. The key is never returned (`/api/v1/assistant` only says whether one is set) and never logged.
 - **Rate limit**: 120 requests per minute per client address (forwarded only from trusted proxies), counted before authentication so wrong keys are throttled too; then **429**.
 - **No secrets in answers**: URLs lose credentials, query and fragment (`SafeUrl`); workload labels, environment variables, Docker and Kubernetes endpoints and token variable names are never part of a tool output; failures are reason codes; catalog errors are a count.
@@ -109,7 +109,7 @@ claude.ai, Claude Desktop and the Claude mobile app as a **custom connector**, t
 1. **Identity provider.** A client for the assistant (for claude.ai: confidential, authorization code with PKCE S256, redirect `https://claude.ai/api/mcp/auth_callback`), and a client scope, e.g. `portarr-mcp`, that puts the MCP address in the token's audience (Keycloak: an optional client scope with an *Audience* mapper, *Included Custom Audience* `https://portarr-mcp.homelab.example/mcp`). Allow `offline_access` so the assistant keeps its session.
 2. **Portarr.** `PORTARR__MCP__OAUTH__AUTHORITY=https://sso.homelab.example/realms/home` (the issuer), `PORTARR__MCP__OAUTH__RESOURCE=https://portarr-mcp.homelab.example/mcp` (the address as the assistant reaches it), optionally `PORTARR__MCP__OAUTH__SCOPE` (`portarr-mcp`). Portarr must reach the issuer to read its signing keys.
 3. **Reverse proxy.** Pass `/mcp` and `/.well-known/oauth-protected-resource` (followed or not by `/mcp`) from the assistant's network (claude.ai: `160.79.104.0/21`, published by Anthropic); the identity provider must be reachable from there too.
-4. **Link the account.** Add the connector (claude.ai: the MCP address, then the client id and secret under *Advanced*), sign in. The first call is refused (403) and the Activity tab of Settings, Users shows `mcp.oauth-unlinked` with the identity's subject; edit the user, paste it in *OAuth identity*, save. The assistant then acts as that user, with that user's role, like the user's API key would.
+4. **Link the account.** Add the connector (claude.ai: the MCP address, then the client id and secret under *Advanced*), sign in. The first call is refused (403) and the Activity tab of Settings, Users shows `mcp.oauth-unlinked` with the identity's subject; edit the user, paste it in *OAuth identity*, save. The assistant then acts as that user, with that user's whole role (like a `full` key, not a `read` one); disabling the user or clearing the field closes it at once. If the identity provider's address changes later, the links are shown empty and are made again the same way.
 
 A token opens `/mcp` only, never the rest of the API, and only for the resource it was issued for (audience), from the configured issuer, unexpired and signed with the issuer's key.
 
@@ -143,6 +143,7 @@ When the server is off, an info alert says how to turn it on.
 - [x] No answer contains URL credentials or queries, labels, environment variables, connector endpoints or token names
 - [x] The Assistant page shows the state, the tools, how to connect (key never shown) and the knowledge base
 - [ ] E2E test of the Assistant page and a check with the MCP Inspector (phase 2, before the PR)
+- [x] OAuth (D-136): the 401 of `/mcp` names the metadata, the metadata names the issuer and the scope, a token linked to an account acts with its role, an unlinked or disabled one gets a 403; checked from claude.ai against a sandbox
 
 ## First run on the maintainer's fleet (sandbox, 2026-10-30)
 

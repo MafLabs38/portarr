@@ -42,7 +42,7 @@ public sealed class UsersController : ControllerBase
     public async Task<IReadOnlyList<UserResource>> ListAsync(CancellationToken cancellationToken)
     {
         var now = _timeProvider.GetUtcNow();
-        return (await _accounts.ListUsersAsync(cancellationToken)).Select(u => u.ToResource(now)).ToList();
+        return (await _accounts.ListUsersAsync(cancellationToken)).Select(u => u.ToResource(now, _oauth.Value.Issuer)).ToList();
     }
 
     /// <summary>Creates a user with a role and an initial password.</summary>
@@ -54,7 +54,7 @@ public sealed class UsersController : ControllerBase
     public async Task<IActionResult> CreateAsync(UserCreateRequest request, CancellationToken cancellationToken)
     {
         var result = await _accounts.CreateUserAsync(Actor(), request.Username, request.DisplayName, request.Password, request.RoleId, cancellationToken);
-        return result.Succeeded ? Created($"/api/v1/users/{result.Value!.Id}", result.Value.ToResource(_timeProvider.GetUtcNow())) : this.ToProblem(result);
+        return result.Succeeded ? Created($"/api/v1/users/{result.Value!.Id}", result.Value.ToResource(_timeProvider.GetUtcNow(), _oauth.Value.Issuer)) : this.ToProblem(result);
     }
 
     /// <summary>
@@ -74,13 +74,19 @@ public sealed class UsersController : ControllerBase
             return this.ToProblem(AccountResult<AccountUser>.Fail(AccountError.Invalid, "OAuth is not configured (PORTARR__MCP__OAUTH__AUTHORITY and PORTARR__MCP__OAUTH__RESOURCE): there is no identity provider to link to."));
         }
 
+        // The link is checked before anything is written, so a refused link leaves the other fields as they were.
+        if (linking && await _accounts.CheckExternalIdentityAsync(id, _oauth.Value.Issuer!, request.ExternalSubject!, cancellationToken) is { } refused)
+        {
+            return this.ToProblem(refused);
+        }
+
         var result = await _accounts.UpdateUserAsync(Actor(), id, request.DisplayName, request.RoleId, request.Disabled, cancellationToken);
         if (result.Succeeded && request.ExternalSubject is not null)
         {
             result = await _accounts.SetExternalIdentityAsync(Actor(), id, linking ? _oauth.Value.Issuer : null, request.ExternalSubject, cancellationToken);
         }
 
-        return result.Succeeded ? Ok(result.Value!.ToResource(_timeProvider.GetUtcNow())) : this.ToProblem(result);
+        return result.Succeeded ? Ok(result.Value!.ToResource(_timeProvider.GetUtcNow(), _oauth.Value.Issuer)) : this.ToProblem(result);
     }
 
     /// <summary>Sets a new password; the user's sessions end and their API keys and chat tokens are revoked.</summary>
@@ -89,7 +95,7 @@ public sealed class UsersController : ControllerBase
     public async Task<IActionResult> ResetPasswordAsync(int id, PasswordResetRequest request, CancellationToken cancellationToken)
     {
         var result = await _accounts.ResetPasswordAsync(Actor(), id, request.Password, cancellationToken);
-        return result.Succeeded ? Ok(result.Value!.ToResource(_timeProvider.GetUtcNow())) : this.ToProblem(result);
+        return result.Succeeded ? Ok(result.Value!.ToResource(_timeProvider.GetUtcNow(), _oauth.Value.Issuer)) : this.ToProblem(result);
     }
 
     /// <summary>Deletes a user, their API keys and their sessions.</summary>
@@ -100,7 +106,7 @@ public sealed class UsersController : ControllerBase
     public async Task<IActionResult> DeleteAsync(int id, CancellationToken cancellationToken)
     {
         var result = await _accounts.DeleteUserAsync(Actor(), id, cancellationToken);
-        return result.Succeeded ? Ok(result.Value!.ToResource(_timeProvider.GetUtcNow())) : this.ToProblem(result);
+        return result.Succeeded ? Ok(result.Value!.ToResource(_timeProvider.GetUtcNow(), _oauth.Value.Issuer)) : this.ToProblem(result);
     }
 
     /// <summary>A user's API keys, newest first (prefix, scope, dates; never the key), for a user manager who suspects one leaked.</summary>

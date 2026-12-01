@@ -114,7 +114,7 @@ public static class McpOAuth
     /// <summary>A bearer in the Authorization header that has the three parts of a JWT (an API key never does).</summary>
     public static bool HasJwt(HttpRequest request)
     {
-        if (!string.IsNullOrEmpty(request.Headers["X-Api-Key"].ToString()))
+        if (!string.IsNullOrEmpty(request.Headers[ApiKeys.HeaderName].ToString()))
         {
             return false;
         }
@@ -152,6 +152,11 @@ public static class McpOAuth
         }
 
         var name = context.Principal?.FindFirstValue("preferred_username") ?? context.Principal?.FindFirstValue("email");
+        if (name is { Length: > AccountService.MaximumExternalLength })
+        {
+            name = name[..AccountService.MaximumExternalLength];
+        }
+
         await services.GetRequiredService<UnlinkedIdentityLog>().RecordAsync(subject, name, Portarr.Http.HttpServiceCollectionExtensions.ClientKey(context.HttpContext), context.HttpContext.RequestAborted);
         context.Principal = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim(PortarrClaims.Method, AuthMethods.OAuthUnlinked), new Claim(SubjectClaim, subject)],
@@ -229,7 +234,7 @@ public sealed class UnlinkedIdentityLog
         }
 
         _seen[subject] = now;
-        _logger.LogWarning("An OAuth token for {Subject} reached /mcp, but no account is linked to it: link it in Settings, Users", subject);
-        await _audit.AppendAsync("mcp.oauth-unlinked", name ?? "-", subject, "no account is linked to this identity", client, cancellationToken);
+        _logger.LogWarning("An OAuth token for {Subject} reached /mcp, but no enabled account is linked to it: link it in Settings, Users", subject);
+        await _audit.AppendAsync("mcp.oauth-unlinked", name ?? "-", subject, "no enabled account is linked to this identity", client, cancellationToken);
     }
 }

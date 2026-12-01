@@ -9,6 +9,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
+using Portarr.Core.Accounts;
 using Portarr.Core.Workloads;
 using Portarr.Mcp.OAuth;
 
@@ -172,7 +173,64 @@ public sealed class McpOAuthFixture : IClassFixture<McpOAuthHost>
 
         using var response = await client.SendAsync(WithToken(McpTestClient.Request("initialize", McpTestClient.Initialize, null), token), Token);
 
+        // Refused by the token check itself: the client is told again where to sign in.
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        response.Headers.WwwAuthenticate.ToString().Should().Contain("resource_metadata=");
+    }
+
+    [Fact]
+    public async Task should_close_the_door_to_a_linked_account_once_it_is_disabled()
+    {
+        var operatorId = await LinkAsync("Operator", "subject-operator");
+        using var client = _host.Factory.CreateClient();
+        using var before = await client.SendAsync(WithToken(McpTestClient.Request("initialize", McpTestClient.Initialize, null), Jwt("subject-operator")), Token);
+        using var manager = await _host.Factory.CreateSignedInClientAsync();
+
+        using var disabled = await manager.PutAsJsonAsync($"/api/v1/users/{operatorId}", new { disabled = true }, Token);
+        using var after = await client.SendAsync(WithToken(McpTestClient.Request("initialize", McpTestClient.Initialize, null), Jwt("subject-operator")), Token);
+
+        before.StatusCode.Should().Be(HttpStatusCode.OK);
+        disabled.StatusCode.Should().Be(HttpStatusCode.OK);
+        after.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task should_still_accept_api_keys_on_the_endpoint()
+    {
+        using var admin = await _host.Factory.CreateSignedInClientAsync();
+        using var created = await admin.PostAsJsonAsync("/api/v1/auth/keys", new { name = "mcp", scope = "full" }, Token);
+        var key = (await created.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("value").GetString()!;
+        using var client = _host.Factory.CreateClient();
+
+        using var header = await client.SendAsync(McpTestClient.Request("initialize", McpTestClient.Initialize, key), Token);
+        using var bearer = await client.SendAsync(WithToken(McpTestClient.Request("initialize", McpTestClient.Initialize, null), key), Token);
+        using var wrong = await client.SendAsync(McpTestClient.Request("initialize", McpTestClient.Initialize, "ptr_not-a-key"), Token);
+
+        header.StatusCode.Should().Be(HttpStatusCode.OK);
+        bearer.StatusCode.Should().Be(HttpStatusCode.OK);
+        wrong.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task should_show_a_link_made_with_another_identity_provider_as_no_link()
+    {
+        using var manager = await _host.Factory.CreateSignedInClientAsync();
+        (await _host.Factory.CreateSignedInClientAsync("Observer")).Dispose();
+        var observer = await UserIdAsync(manager, "Observer");
+        var accounts = _host.Factory.Services.GetRequiredService<IAccountService>();
+        (await accounts.SetExternalIdentityAsync(new AccountActor("system", null, null), observer, "https://idp.homelab.example/realms/before", "subject-moved", Token)).Succeeded.Should().BeTrue();
+        using var client = _host.Factory.CreateClient();
+
+        var users = await manager.GetFromJsonAsync<JsonElement>("/api/v1/users", Token);
+        using var call = await client.SendAsync(WithToken(McpTestClient.Request("initialize", McpTestClient.Initialize, null), Jwt("subject-moved")), Token);
+        using var relinked = await manager.PutAsJsonAsync($"/api/v1/users/{observer}", new { externalSubject = "subject-moved" }, Token);
+        using var again = await client.SendAsync(WithToken(McpTestClient.Request("initialize", McpTestClient.Initialize, null), Jwt("subject-moved")), Token);
+
+        // The authority changed since the link was made: the link opens nothing, and the UI says so rather than show it.
+        users.EnumerateArray().Single(u => u.GetProperty("id").GetInt32() == observer).GetProperty("externalSubject").ValueKind.Should().Be(JsonValueKind.Null);
+        call.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        relinked.StatusCode.Should().Be(HttpStatusCode.OK);
+        again.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -196,13 +254,15 @@ public sealed class McpOAuthFixture : IClassFixture<McpOAuthHost>
         (await _host.Factory.CreateSignedInClientAsync("Observer")).Dispose();
         var observer = await UserIdAsync(manager, "Observer");
 
-        using var taken = await manager.PutAsJsonAsync($"/api/v1/users/{observer}", new { externalSubject = "subject-shared" }, Token);
+        using var taken = await manager.PutAsJsonAsync($"/api/v1/users/{observer}", new { displayName = "Renamed", externalSubject = "subject-shared" }, Token);
         using var invalid = await manager.PutAsJsonAsync($"/api/v1/users/{observer}", new { externalSubject = "not a subject" }, Token);
         using var unlinked = await manager.PutAsJsonAsync($"/api/v1/users/{admin}", new { externalSubject = "" }, Token);
         using var client = _host.Factory.CreateClient();
         using var call = await client.SendAsync(WithToken(McpTestClient.Request("initialize", McpTestClient.Initialize, null), Jwt("subject-shared")), Token);
 
         taken.StatusCode.Should().Be(HttpStatusCode.Conflict);
+        var users = await manager.GetFromJsonAsync<JsonElement>("/api/v1/users", Token);
+        users.EnumerateArray().Single(u => u.GetProperty("id").GetInt32() == observer).GetProperty("displayName").GetString().Should().NotBe("Renamed", "a refused link changes nothing else");
         invalid.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         unlinked.StatusCode.Should().Be(HttpStatusCode.OK);
         (await unlinked.Content.ReadFromJsonAsync<JsonElement>(Token)).GetProperty("externalSubject").ValueKind.Should().Be(JsonValueKind.Null);

@@ -56,6 +56,12 @@ public interface IAccountService
     Task<AccountIdentity?> ResolveExternalAsync(string issuer, string subject, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Whether that subject of that issuer could be linked to that user now (D-136): the refusal (invalid, no such user,
+    /// linked to another user), or null. Nothing is written; lets a caller refuse a link before it changes anything else.
+    /// </summary>
+    Task<AccountResult<AccountUser>?> CheckExternalIdentityAsync(int id, string issuer, string subject, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Links an identity provider's user (issuer and subject) to an account, or removes the link when the subject is empty.
     /// One identity opens one account at most.
     /// </summary>
@@ -463,23 +469,39 @@ public sealed partial class AccountService : IAccountService
     public Task<AccountResult<AccountUser>> SetExternalIdentityAsync(AccountActor actor, int id, string? issuer, string? subject, CancellationToken cancellationToken) =>
         AloneAsync(() => SetExternalIdentityCoreAsync(actor, id, issuer?.Trim(), subject?.Trim(), cancellationToken), cancellationToken);
 
+    public Task<AccountResult<AccountUser>?> CheckExternalIdentityAsync(int id, string issuer, string subject, CancellationToken cancellationToken) =>
+        RefuseExternalAsync(id, issuer.Trim(), subject.Trim(), cancellationToken);
+
+    /// <summary>Why that identity cannot be linked to that user (invalid, no such user, linked to another), or null.</summary>
+    private async Task<AccountResult<AccountUser>?> RefuseExternalAsync(int id, string? issuer, string subject, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(issuer) || issuer.Length > MaximumExternalLength || subject.Length > MaximumExternalLength || subject.Any(char.IsWhiteSpace) || subject.Any(char.IsControl))
+        {
+            return AccountResult<AccountUser>.Fail(AccountError.Invalid, $"externalSubject must be the identity provider's subject (sub): up to {MaximumExternalLength} characters, without spaces.");
+        }
+
+        if (await _store.FindByIdAsync(id, cancellationToken) is null)
+        {
+            return AccountResult<AccountUser>.Fail(AccountError.NotFound, NoSuchUser);
+        }
+
+        return await _store.FindByExternalAsync(issuer, subject, cancellationToken) is { } other && other.Id != id
+            ? AccountResult<AccountUser>.Fail(AccountError.Conflict, $"That identity is already linked to {other.Username}.")
+            : null;
+    }
+
     private async Task<AccountResult<AccountUser>> SetExternalIdentityCoreAsync(AccountActor actor, int id, string? issuer, string? subject, CancellationToken cancellationToken)
     {
         var unlink = string.IsNullOrEmpty(subject);
-        if (!unlink && (string.IsNullOrEmpty(issuer) || issuer.Length > MaximumExternalLength || subject!.Length > MaximumExternalLength || subject.Any(char.IsWhiteSpace) || subject.Any(char.IsControl)))
+        if (!unlink && await RefuseExternalAsync(id, issuer, subject!, cancellationToken) is { } refused)
         {
-            return AccountResult<AccountUser>.Fail(AccountError.Invalid, $"externalSubject must be the identity provider's subject (sub): up to {MaximumExternalLength} characters, without spaces.");
+            return refused;
         }
 
         var row = await _store.FindByIdAsync(id, cancellationToken);
         if (row is null)
         {
             return AccountResult<AccountUser>.Fail(AccountError.NotFound, NoSuchUser);
-        }
-
-        if (!unlink && await _store.FindByExternalAsync(issuer!, subject!, cancellationToken) is { } other && other.Id != id)
-        {
-            return AccountResult<AccountUser>.Fail(AccountError.Conflict, $"That identity is already linked to {other.Username}.");
         }
 
         if (unlink ? row.ExternalSubject is null : row.ExternalIssuer == issuer && row.ExternalSubject == subject)
