@@ -47,7 +47,13 @@ internal sealed class UserRow
 
     public string SecurityStamp { get; set; } = string.Empty;
 
-    public AccountUser ToUser() => new(Id, Username, DisplayName, RoleId, RoleName, AvatarFile, Iso.Parse(Created), Iso.ParseOrNull(LastLogin), Disabled, Iso.ParseOrNull(LockoutEnd));
+    /// <summary>The identity provider of the linked external identity (D-99, D-136), or null.</summary>
+    public string? ExternalIssuer { get; set; }
+
+    /// <summary>The subject (<c>sub</c>) of the linked external identity, or null.</summary>
+    public string? ExternalSubject { get; set; }
+
+    public AccountUser ToUser() => new(Id, Username, DisplayName, RoleId, RoleName, AvatarFile, Iso.Parse(Created), Iso.ParseOrNull(LastLogin), Disabled, Iso.ParseOrNull(LockoutEnd), ExternalSubject, ExternalIssuer);
 }
 
 /// <summary>What a new user is made of.</summary>
@@ -74,7 +80,8 @@ internal sealed class AccountStore
 {
     private const string UserSelect = """
         SELECT u."Id", u."Username", u."DisplayName", u."PasswordHash", u."RoleId", r."Name" AS "RoleName", u."AvatarFile",
-               u."Created", u."LastLogin", u."Disabled", u."FailedAttempts", u."LockoutEnd", u."SecurityStamp"
+               u."Created", u."LastLogin", u."Disabled", u."FailedAttempts", u."LockoutEnd", u."SecurityStamp",
+               u."ExternalIssuer", u."ExternalSubject"
         FROM "Users" u JOIN "Roles" r ON r."Id" = u."RoleId"
         """;
 
@@ -163,6 +170,16 @@ internal sealed class AccountStore
             cancellationToken: cancellationToken));
     }
 
+    /// <summary>The user an external identity is linked to (D-136), or null.</summary>
+    public async Task<UserRow?> FindByExternalAsync(string issuer, string subject, CancellationToken cancellationToken)
+    {
+        await using var connection = await _database.OpenConnectionAsync(cancellationToken);
+        return await connection.QuerySingleOrDefaultAsync<UserRow>(new CommandDefinition(
+            UserSelect + """ WHERE u."ExternalIssuer" = @issuer AND u."ExternalSubject" = @subject""",
+            new { issuer, subject },
+            cancellationToken: cancellationToken));
+    }
+
     public async Task<IReadOnlyList<UserRow>> ListAsync(CancellationToken cancellationToken)
     {
         await using var connection = await _database.OpenConnectionAsync(cancellationToken);
@@ -218,6 +235,13 @@ internal sealed class AccountStore
         ExecuteAsync(
             """UPDATE "Users" SET "Disabled" = @disabled, "SecurityStamp" = @stamp, "FailedAttempts" = 0, "LockoutEnd" = NULL WHERE "Id" = @id""",
             new { id, disabled, stamp },
+            cancellationToken);
+
+    /// <summary>Links an external identity to a user, or removes the link with nulls.</summary>
+    public Task SetExternalIdentityAsync(int id, string? issuer, string? subject, CancellationToken cancellationToken) =>
+        ExecuteAsync(
+            """UPDATE "Users" SET "ExternalIssuer" = @issuer, "ExternalSubject" = @subject WHERE "Id" = @id""",
+            new { id, issuer, subject },
             cancellationToken);
 
     public Task SetAvatarAsync(int id, string? avatarFile, CancellationToken cancellationToken) =>

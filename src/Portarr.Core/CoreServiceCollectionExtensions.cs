@@ -135,6 +135,12 @@ public static class CoreServiceCollectionExtensions
             .Bind(configuration.GetSection(AuthOptions.SectionName))
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<AuthOptions>, AuthOptionsValidator>();
+
+        // OAuth on the MCP endpoint (D-136): read here, by the account links as well as by the MCP layer.
+        services.AddOptions<McpOAuthOptions>()
+            .Bind(configuration.GetSection(McpOAuthOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<McpOAuthOptions>, McpOAuthOptionsValidator>();
         services.AddSingleton<AccountStore>();
         services.AddSingleton<IAuthAuditLog, AuthAuditLog>();
         services.AddSingleton<IAccountService>(provider => new AccountService(

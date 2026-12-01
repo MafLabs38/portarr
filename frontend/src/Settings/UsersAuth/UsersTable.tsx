@@ -93,10 +93,13 @@ export default function UsersTable({ users, roles }: Readonly<UsersTableProps>) 
               if (editing.kind === 'password') {
                 return reset.mutateAsync({ id: editing.user.id, password: values.password });
               }
+              // The link is sent only when it changed: an unchanged one is not re-checked against the configuration.
+              const linked = editing.user.externalSubject ?? '';
               return update.mutateAsync({
                 id: editing.user.id,
                 displayName: values.displayName,
                 roleId: values.roleId,
+                externalSubject: values.externalSubject === linked ? undefined : values.externalSubject,
               });
             })
           }
@@ -219,6 +222,7 @@ interface FormValues {
   displayName: string;
   password: string;
   roleId: number;
+  externalSubject: string;
 }
 
 interface UserFormProps {
@@ -237,10 +241,17 @@ function UserForm({ editing, roles, self, onSubmit, onCancel }: Readonly<UserFor
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [password, setPassword] = useState('');
   const [roleId, setRoleId] = useState(user?.roleId ?? defaultRole?.id ?? 0);
+  const [externalSubject, setExternalSubject] = useState(user?.externalSubject ?? '');
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onSubmit({ username: username.trim(), displayName: displayName.trim(), password, roleId });
+    onSubmit({
+      username: username.trim(),
+      displayName: displayName.trim(),
+      password,
+      roleId,
+      externalSubject: externalSubject.trim(),
+    });
   };
 
   const needsPassword = editing.kind !== 'edit';
@@ -308,6 +319,24 @@ function UserForm({ editing, roles, self, onSubmit, onCancel }: Readonly<UserFor
           {self ? <span className={form.help}>{translate('OwnRoleHelpText')}</span> : null}
         </div>
       )}
+      {editing.kind === 'edit' ? (
+        <div className={form.field}>
+          <label className={form.label} htmlFor="user-external-subject">
+            {translate('OAuthIdentity')}
+          </label>
+          <input
+            autoCapitalize="off"
+            className={form.input}
+            id="user-external-subject"
+            maxLength={200}
+            onChange={(event) => setExternalSubject(event.target.value)}
+            spellCheck={false}
+            type="text"
+            value={externalSubject}
+          />
+          <span className={form.help}>{translate('OAuthIdentityHelpText')}</span>
+        </div>
+      ) : null}
       {needsPassword ? (
         <div className={form.field}>
           <label className={form.label} htmlFor="user-password">

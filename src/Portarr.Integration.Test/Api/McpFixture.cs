@@ -102,6 +102,24 @@ public sealed class McpFixture : IClassFixture<McpHosts>
     }
 
     [Fact]
+    public async Task should_not_offer_oauth_nor_link_identities_when_it_is_not_configured()
+    {
+        using var client = _hosts.Enabled.CreateClient();
+        using var admin = await _hosts.Enabled.CreateSignedInClientAsync();
+        var users = await admin.GetFromJsonAsync<JsonElement>("/api/v1/users", Token);
+        var id = users.EnumerateArray().First().GetProperty("id").GetInt32();
+
+        using var challenge = await client.SendAsync(McpTestClient.Request("initialize", McpTestClient.Initialize, null), Token);
+        using var metadata = await client.GetAsync("/.well-known/oauth-protected-resource/mcp", Token);
+        using var link = await admin.PutAsJsonAsync($"/api/v1/users/{id}", new { externalSubject = "subject-1" }, Token);
+
+        // D-136: off by default. The 401 asks for a key as before, there is no metadata, and no identity to link.
+        challenge.Headers.WwwAuthenticate.Should().ContainSingle().Which.Parameter.Should().Be("realm=\"portarr\"");
+        metadata.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        link.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task should_prefer_the_api_key_header_to_a_bearer_token()
     {
         using var client = _hosts.Enabled.CreateClient();

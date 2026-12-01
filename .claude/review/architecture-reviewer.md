@@ -1,0 +1,8 @@
+# Portarr: notes for the architecture reviewer
+
+- **An orchestrator, not a Swiss army knife** (D-03, D-16, D-30, D-31): Portarr uses the tools of the homelab and does not redo them. A change that stores metrics or logs, computes what a companion already gives (thresholds, aggregations, alert evaluation) or acts on the infrastructure goes against the product unless a decision says otherwise. The constellation: Portarr sees and describes, it never acts.
+- ***arr patterns** (`docs/DESIGN.md`): Sonarr's page anatomy (index, detail, settings, system), providers in the ThingiProvider style (definition, settings, factory, capability interfaces), one capability = one contract (rule 8 of `CLAUDE.md`), API first under `/api/v1`, the UI consuming the REST API. Name the *arr precedent when there is one.
+- **Hard-coded or configurable**: what an operator may want to change comes from the catalog (`docs/catalog.md`) or a `PORTARR__*` option with a documented default; a knob that nobody will change is a defect too.
+- **Layers**: Core knows no ASP.NET and no provider; a tool's code and vocabulary stay in its `Portarr.Providers.*` library (D-35, D-36); connectors own their environment settings (ADR 0013); the frontend talks to the API only through the data hooks.
+- **A generic product** (rule 2, D-42): it must work for a homelab with another hypervisor, reverse proxy, cluster or backup tool; nothing that only fits one topology.
+- **Decisions**: a change that contradicts a `D-xx` without a new decision, or a structural choice with no `D-xx` row and no ADR. Open questions (`Q-xx`) and product choices are the maintainer's: name them as questions.

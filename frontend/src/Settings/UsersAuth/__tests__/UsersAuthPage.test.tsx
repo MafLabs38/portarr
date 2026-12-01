@@ -49,6 +49,7 @@ const user = (over: Partial<UserAccount>): UserAccount => ({
   lastLogin: null,
   disabled: false,
   lockedUntil: null,
+  externalSubject: null,
   ...over,
 });
 
@@ -132,6 +133,31 @@ describe('UsersAuthPage', () => {
       expect(bodies).toEqual([
         ['3', { disabled: true }],
         ['2', { disabled: false }],
+      ]),
+    );
+  });
+
+  it("links an identity provider's user, and sends the link only when it changed", async () => {
+    const u = userEvent.setup();
+    const bodies: unknown[] = [];
+    server.use(
+      http.put('/api/v1/users/:id', async ({ request, params }) => {
+        bodies.push([params.id, await request.json()]);
+        return HttpResponse.json(user({}));
+      }),
+    );
+    renderWithProviders(<UsersAuthPage />);
+
+    await u.click(await screen.findByRole('button', { name: 'Edit user olivia' }));
+    await u.type(screen.getByLabelText('OAuth identity'), ' 0b7c-subject ');
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(await screen.findByRole('button', { name: 'Edit user admin' }));
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+
+    await vi.waitFor(() =>
+      expect(bodies).toEqual([
+        ['2', { displayName: 'Olivia', roleId: 3, externalSubject: '0b7c-subject' }],
+        ['1', { displayName: 'Ada Admin', roleId: 1 }],
       ]),
     );
   });

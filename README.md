@@ -91,6 +91,9 @@ Settings come from `appsettings.json`, overridden by `PORTARR__*` environment va
 | `PORTARR_SCANNER_SECRET` | — | The shared secret of the [image scanner](docs/connectors/trivy.md) (the variable named by `secretEnv:` in the catalog; 32 characters at least, the same value as the scanner's) |
 | `PORTARR__AGENT__URL` | — (chat off) | The optional [agent runner](docs/companions.md#agent-runner) (`portarr-agent`) behind the built-in chat, e.g. `http://portarr-agent:8488`. Without it the chat icon is hidden |
 | `PORTARR__AGENT__SECRET` | — | Shared with the runner (32 characters at least, `openssl rand -hex 32`); required with `PORTARR__AGENT__URL` |
+| `PORTARR__MCP__OAUTH__AUTHORITY` | — (OAuth off) | The issuer of the tokens that open `/mcp` for hosted assistants such as claude.ai, e.g. `https://sso.homelab.example/realms/home` (D-136, [V5](docs/verticals/V5-ai-mcp.md#connecting)); set with the resource |
+| `PORTARR__MCP__OAUTH__RESOURCE` | — | The MCP address as the assistant reaches it, e.g. `https://portarr-mcp.homelab.example/mcp`: published as the protected resource and required as the token's audience |
+| `PORTARR__MCP__OAUTH__SCOPE` | `portarr-mcp` | The scope the assistant asks for (the one your identity provider maps to that audience) |
 | `PORTARR__AUTH__SESSIONDAYS` | `7` | Sliding length of a session |
 | `PORTARR__AUTH__COOKIESECURITY` | `Auto` | `Auto` (Secure when the request is HTTPS) or `Always` (Secure, `__Host-` prefix) |
 | `PORTARR__AUTH__REQUIRESETUPCODE` | `true` | Ask for the one-time setup code on a fresh install |

@@ -19,6 +19,7 @@ using Portarr.Http.Authentication;
 using Portarr.Mcp.Chat;
 using Portarr.Mcp.Digest;
 using Portarr.Mcp.Knowledge;
+using Portarr.Mcp.OAuth;
 using Portarr.Mcp.Server;
 
 namespace Portarr.Mcp;
@@ -97,13 +98,17 @@ public static class McpServiceCollectionExtensions
         // The read tools are created here, not with WithTools, to give them the schema options below.
         services.AddSingleton<IConfigureOptions<McpServerOptions>>(provider => new ReadToolsSetup(provider));
 
-        // The endpoint is for API clients: a key (a user's, the chat runner's token, or the deprecated environment key) and
-        // never a browser cookie. What each tool needs is checked per tool, against the permissions of the key's owner.
+        // The endpoint is for API clients: a key (a user's, the chat runner's token, or the deprecated environment key) or,
+        // when configured, an OAuth access token linked to an account (D-136); never a browser cookie. What each tool needs is
+        // checked per tool, against the permissions of the account behind the key or the token. A valid token whose subject
+        // no account is linked to is refused with a 403 (a 401 would send the client back to sign in, in a loop).
         services.AddSingleton<ISystemApiKeySource, McpApiKeySource>();
+        services.AddPortarrMcpOAuth();
         services.AddAuthorizationBuilder()
             .AddPolicy(AuthorizationPolicyName, policy => policy
-                .AddAuthenticationSchemes(ApiKeyAuthenticationHandler.SchemeName)
-                .RequireAuthenticatedUser());
+                .AddAuthenticationSchemes(McpOAuth.Scheme)
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context => !context.User.HasClaim(PortarrClaims.Method, AuthMethods.OAuthUnlinked)));
 
         // Counted before authentication: wrong keys are rate-limited too.
         services.Configure<RateLimiterOptions>(options => options.AddPolicy(RateLimitPolicyName, context => RateLimitPartition.GetFixedWindowLimiter(
@@ -121,6 +126,7 @@ public static class McpServiceCollectionExtensions
             app.MapMcp(Path)
                 .RequireRateLimiting(RateLimitPolicyName)
                 .RequireAuthorization(AuthorizationPolicyName);
+            app.MapPortarrMcpOAuthMetadata(RateLimitPolicyName);
         }
         else
         {

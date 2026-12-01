@@ -41,12 +41,20 @@ public sealed record UserResource(
     DateTimeOffset Created,
     DateTimeOffset? LastLogin,
     bool Disabled,
-    DateTimeOffset? LockedUntil);
+    DateTimeOffset? LockedUntil,
+    string? ExternalSubject);
 
 public sealed record UserCreateRequest(string Username, string? DisplayName, string Password, [property: global::System.Text.Json.Serialization.JsonRequired] int RoleId);
 
 /// <summary>Only what is given changes.</summary>
-public sealed record UserUpdateRequest(string? DisplayName, int? RoleId, bool? Disabled);
+/// <param name="DisplayName">The name the UI shows, or null to leave it.</param>
+/// <param name="RoleId">The role, or null to leave it.</param>
+/// <param name="Disabled">Whether the account is disabled, or null to leave it.</param>
+/// <param name="ExternalSubject">
+/// The identity provider's subject (<c>sub</c>) to link to the account for OAuth on <c>/mcp</c> (D-136): absent to leave it,
+/// empty to remove the link.
+/// </param>
+public sealed record UserUpdateRequest(string? DisplayName, int? RoleId, bool? Disabled, string? ExternalSubject = null);
 
 public sealed record PasswordResetRequest(string Password);
 
@@ -83,8 +91,12 @@ public static class AccountResourceMapper
     public static MeResource ToMe(this ClaimsPrincipal user) =>
         new(user.UserId(), user.Identity?.Name ?? string.Empty, user.FindFirstValue(PortarrClaims.DisplayName) ?? string.Empty, user.FindFirstValue(ClaimTypes.Role) ?? string.Empty, user.PermissionsOf(), AvatarUrl(user.UserId(), user.FindFirstValue(PortarrClaims.Avatar)), user.AuthMethod());
 
-    public static UserResource ToResource(this AccountUser user, DateTimeOffset now) =>
-        new(user.Id, user.Username, user.DisplayName, user.RoleId, user.Role, AvatarUrl(user.Id, user.AvatarFile), user.Created, user.LastLogin, user.Disabled, user.LockoutEnd is { } until && until > now ? until : null);
+    /// <summary>
+    /// The user as the API shows it. <paramref name="issuer"/> is the identity provider configured now (D-136): a link made
+    /// with another one opens nothing, so it is shown as no link and the subject can be linked again.
+    /// </summary>
+    public static UserResource ToResource(this AccountUser user, DateTimeOffset now, string? issuer) =>
+        new(user.Id, user.Username, user.DisplayName, user.RoleId, user.Role, AvatarUrl(user.Id, user.AvatarFile), user.Created, user.LastLogin, user.Disabled, user.LockoutEnd is { } until && until > now ? until : null, issuer is not null && user.ExternalIssuer == issuer ? user.ExternalSubject : null);
 
     public static RoleResource ToResource(this RoleDefinition role) => new(role.Id, role.Name, role.Description, role.BuiltIn, role.Permissions, role.Users);
 

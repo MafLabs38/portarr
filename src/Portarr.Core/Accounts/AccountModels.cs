@@ -1,6 +1,10 @@
 namespace Portarr.Core.Accounts;
 
-/// <summary>A user as the API and the UI know it. Never carries the password hash.</summary>
+/// <summary>
+/// A user as the API and the UI know it. Never carries the password hash. <see cref="ExternalSubject"/> is the subject of the
+/// identity provider's user linked to the account (D-136), which signs in to the MCP endpoint with an OAuth token, and
+/// <see cref="ExternalIssuer"/> the identity provider it belongs to.
+/// </summary>
 public sealed record AccountUser(
     int Id,
     string Username,
@@ -11,7 +15,9 @@ public sealed record AccountUser(
     DateTimeOffset Created,
     DateTimeOffset? LastLogin,
     bool Disabled,
-    DateTimeOffset? LockoutEnd);
+    DateTimeOffset? LockoutEnd,
+    string? ExternalSubject = null,
+    string? ExternalIssuer = null);
 
 /// <summary>A role: a named set of permissions. The built-in ones are defined in code (<see cref="BuiltInRoles"/>).</summary>
 public sealed record RoleDefinition(int Id, string Name, string? Description, bool BuiltIn, IReadOnlyList<string> Permissions, int Users);

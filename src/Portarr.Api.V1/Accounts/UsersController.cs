@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using Portarr.Core.Accounts;
+using Portarr.Core.Configuration;
 using Portarr.Http.Authentication;
 
 namespace Portarr.Api.V1.Accounts;
@@ -23,13 +25,15 @@ public sealed class UsersController : ControllerBase
     private readonly IApiKeyService _apiKeys;
     private readonly IAuthAuditLog _audit;
     private readonly TimeProvider _timeProvider;
+    private readonly IOptions<McpOAuthOptions> _oauth;
 
-    public UsersController(IAccountService accounts, IApiKeyService apiKeys, IAuthAuditLog audit, TimeProvider timeProvider)
+    public UsersController(IAccountService accounts, IApiKeyService apiKeys, IAuthAuditLog audit, TimeProvider timeProvider, IOptions<McpOAuthOptions> oauth)
     {
         _accounts = accounts;
         _apiKeys = apiKeys;
         _audit = audit;
         _timeProvider = timeProvider;
+        _oauth = oauth;
     }
 
     /// <summary>The users, by name.</summary>
@@ -38,7 +42,7 @@ public sealed class UsersController : ControllerBase
     public async Task<IReadOnlyList<UserResource>> ListAsync(CancellationToken cancellationToken)
     {
         var now = _timeProvider.GetUtcNow();
-        return (await _accounts.ListUsersAsync(cancellationToken)).Select(u => u.ToResource(now)).ToList();
+        return (await _accounts.ListUsersAsync(cancellationToken)).Select(u => u.ToResource(now, _oauth.Value.Issuer)).ToList();
     }
 
     /// <summary>Creates a user with a role and an initial password.</summary>
@@ -50,18 +54,39 @@ public sealed class UsersController : ControllerBase
     public async Task<IActionResult> CreateAsync(UserCreateRequest request, CancellationToken cancellationToken)
     {
         var result = await _accounts.CreateUserAsync(Actor(), request.Username, request.DisplayName, request.Password, request.RoleId, cancellationToken);
-        return result.Succeeded ? Created($"/api/v1/users/{result.Value!.Id}", result.Value.ToResource(_timeProvider.GetUtcNow())) : this.ToProblem(result);
+        return result.Succeeded ? Created($"/api/v1/users/{result.Value!.Id}", result.Value.ToResource(_timeProvider.GetUtcNow(), _oauth.Value.Issuer)) : this.ToProblem(result);
     }
 
-    /// <summary>Changes the display name, the role and/or whether the account is disabled (a disabled user's sessions and keys stop working).</summary>
+    /// <summary>
+    /// Changes the display name, the role, whether the account is disabled (a disabled user's sessions and keys stop working)
+    /// and/or the identity provider's user linked to it for OAuth on <c>/mcp</c> (D-136).
+    /// </summary>
+    /// <response code="400">An invalid field, or a subject to link while OAuth is not configured.</response>
     /// <response code="403">Your own role or state.</response>
-    /// <response code="409">It would leave no enabled Admin.</response>
+    /// <response code="409">It would leave no enabled Admin, or that identity is linked to another user.</response>
     [HttpPut("{id:int}")]
     [ProducesResponseType<UserResource>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateAsync(int id, UserUpdateRequest request, CancellationToken cancellationToken)
     {
+        var linking = !string.IsNullOrWhiteSpace(request.ExternalSubject);
+        if (linking && !_oauth.Value.IsEnabled)
+        {
+            return this.ToProblem(AccountResult<AccountUser>.Fail(AccountError.Invalid, "OAuth is not configured (PORTARR__MCP__OAUTH__AUTHORITY and PORTARR__MCP__OAUTH__RESOURCE): there is no identity provider to link to."));
+        }
+
+        // The link is checked before anything is written, so a refused link leaves the other fields as they were.
+        if (linking && await _accounts.CheckExternalIdentityAsync(id, _oauth.Value.Issuer!, request.ExternalSubject!, cancellationToken) is { } refused)
+        {
+            return this.ToProblem(refused);
+        }
+
         var result = await _accounts.UpdateUserAsync(Actor(), id, request.DisplayName, request.RoleId, request.Disabled, cancellationToken);
-        return result.Succeeded ? Ok(result.Value!.ToResource(_timeProvider.GetUtcNow())) : this.ToProblem(result);
+        if (result.Succeeded && request.ExternalSubject is not null)
+        {
+            result = await _accounts.SetExternalIdentityAsync(Actor(), id, linking ? _oauth.Value.Issuer : null, request.ExternalSubject, cancellationToken);
+        }
+
+        return result.Succeeded ? Ok(result.Value!.ToResource(_timeProvider.GetUtcNow(), _oauth.Value.Issuer)) : this.ToProblem(result);
     }
 
     /// <summary>Sets a new password; the user's sessions end and their API keys and chat tokens are revoked.</summary>
@@ -70,7 +95,7 @@ public sealed class UsersController : ControllerBase
     public async Task<IActionResult> ResetPasswordAsync(int id, PasswordResetRequest request, CancellationToken cancellationToken)
     {
         var result = await _accounts.ResetPasswordAsync(Actor(), id, request.Password, cancellationToken);
-        return result.Succeeded ? Ok(result.Value!.ToResource(_timeProvider.GetUtcNow())) : this.ToProblem(result);
+        return result.Succeeded ? Ok(result.Value!.ToResource(_timeProvider.GetUtcNow(), _oauth.Value.Issuer)) : this.ToProblem(result);
     }
 
     /// <summary>Deletes a user, their API keys and their sessions.</summary>
@@ -81,7 +106,7 @@ public sealed class UsersController : ControllerBase
     public async Task<IActionResult> DeleteAsync(int id, CancellationToken cancellationToken)
     {
         var result = await _accounts.DeleteUserAsync(Actor(), id, cancellationToken);
-        return result.Succeeded ? Ok(result.Value!.ToResource(_timeProvider.GetUtcNow())) : this.ToProblem(result);
+        return result.Succeeded ? Ok(result.Value!.ToResource(_timeProvider.GetUtcNow(), _oauth.Value.Issuer)) : this.ToProblem(result);
     }
 
     /// <summary>A user's API keys, newest first (prefix, scope, dates; never the key), for a user manager who suspects one leaked.</summary>

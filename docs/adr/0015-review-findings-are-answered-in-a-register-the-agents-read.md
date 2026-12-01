@@ -30,3 +30,5 @@ Five review agents read every pull request (and CodeQL and SonarQube read the co
 - The job cannot know the level the agent gave: it is the author's word in the heading, so the maintainer reads the table of the pull request. A serious finding rated lower there is a breach of the protocol that no job catches.
 - The agents still judge differently from one run to the next, since they are models: the register reduces the noise, it does not remove it.
 - Until this pull request is merged, the base branch has no checker and the job passes with a notice.
+
+*Update of 2026-11-30 ([ADR 0027](0027-the-review-agents-come-from-review-kit-and-follow-its-rules.md)): the agents, their rules and the checker of the register now come from `MafLabs38/review-kit`; the levels are blocking, to fix and nit (the older ones are still read), an approval is the comment the assistant writes quoting the maintainer's answer in the chat, and the agents' instructions (point 4) are the project's notes in `.claude/review/` and `docs/THREAT-MODEL.md`.*

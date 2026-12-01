@@ -49,9 +49,10 @@ Known limitations:
 - [ ] Dogfooded on a real environment
 
 ## Review
-<!-- One line per AI review agent (tests, quality, security, architecture): what was fixed, what was declined and why. An architecture verdict of "no" blocks the PR until it is addressed or decided. -->
+<!-- One line per AI review agent (tests, quality, spec, security, architecture): what was fixed, what was declined and why, with the entries of docs/review-decisions/<pr>.md for what is not a nit. Two rounds, then stop. An architecture verdict of "no" is blocking. -->
 - tests:
 - quality:
+- spec:
 - security:
 - architecture:
 
