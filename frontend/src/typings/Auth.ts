@@ -28,6 +28,8 @@ export interface UserAccount {
   lastLogin: string | null;
   disabled: boolean;
   lockedUntil: string | null;
+  /** The identity provider's subject linked for OAuth on the MCP endpoint (D-136), or null. */
+  externalSubject: string | null;
 }
 
 export interface Role {

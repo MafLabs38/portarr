@@ -27,11 +27,15 @@ export function useCreateUser() {
 }
 
 export function useUpdateUser() {
-  return useApiMutation<{ id: number; displayName?: string; roleId?: number; disabled?: boolean }, UserAccount>({
+  return useApiMutation<
+    { id: number; displayName?: string; roleId?: number; disabled?: boolean; externalSubject?: string },
+    UserAccount
+  >({
     path: ({ id }) => `${usersPath}/${id}`,
     method: 'PUT',
     invalidate: [usersPath, rolesPath, activityPath],
-    serialize: ({ displayName, roleId, disabled }) => JSON.stringify({ displayName, roleId, disabled }),
+    serialize: ({ displayName, roleId, disabled, externalSubject }) =>
+      JSON.stringify({ displayName, roleId, disabled, externalSubject }),
   });
 }
 
