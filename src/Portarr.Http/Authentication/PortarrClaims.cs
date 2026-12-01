@@ -18,6 +18,12 @@ public static class AuthMethods
 
     /// <summary>The short-lived token the chat runner uses on <c>/mcp</c> (<c>ptc_…</c>).</summary>
     public const string ChatToken = "chat-token";
+
+    /// <summary>An OAuth access token on <c>/mcp</c>, from the identity provider, for the account linked to its subject (D-136).</summary>
+    public const string OAuth = "oauth";
+
+    /// <summary>A valid OAuth token whose subject no account is linked to: authenticated, allowed nothing (403).</summary>
+    public const string OAuthUnlinked = "oauth-unlinked";
 }
 
 /// <summary>The claims of a Portarr principal and how to read them back.</summary>

@@ -840,6 +840,9 @@ const en: Record<string, string> = {
   LoginUnavailable: 'Unable to reach Portarr. Try again.',
   Never: 'Never',
   NewPassword: 'New password',
+  OAuthIdentity: 'OAuth identity',
+  OAuthIdentityHelpText:
+    'The subject (sub) of this user at the identity provider, so an assistant such as claude.ai signed in through OAuth acts as this user on the MCP endpoint. Empty: no link. A refused identity appears in the activity as mcp.oauth-unlinked, with its subject.',
   OwnRoleHelpText: 'You cannot change your own role.',
   Password: 'Password',
   PasswordChangeFailed: 'Unable to change the password.',

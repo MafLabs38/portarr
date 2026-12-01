@@ -104,6 +104,15 @@ Claude Desktop (`claude_desktop_config.json`, through the `mcp-remote` bridge, N
 }
 ```
 
+claude.ai, Claude Desktop and the Claude mobile app as a **custom connector**, through OAuth (D-136, [ADR 0028](../adr/0028-oauth-on-the-mcp-endpoint-for-hosted-assistants.md)). These clients run in their vendor's cloud and only speak OAuth: no key can be typed in. Portarr does not issue tokens; your identity provider does (Keycloak, Authentik…), and Portarr checks them.
+
+1. **Identity provider.** A client for the assistant (for claude.ai: confidential, authorization code with PKCE S256, redirect `https://claude.ai/api/mcp/auth_callback`), and a client scope, e.g. `portarr-mcp`, that puts the MCP address in the token's audience (Keycloak: an optional client scope with an *Audience* mapper, *Included Custom Audience* `https://portarr-mcp.homelab.example/mcp`). Allow `offline_access` so the assistant keeps its session.
+2. **Portarr.** `PORTARR__MCP__OAUTH__AUTHORITY=https://sso.homelab.example/realms/home` (the issuer), `PORTARR__MCP__OAUTH__RESOURCE=https://portarr-mcp.homelab.example/mcp` (the address as the assistant reaches it), optionally `PORTARR__MCP__OAUTH__SCOPE` (`portarr-mcp`). Portarr must reach the issuer to read its signing keys.
+3. **Reverse proxy.** Pass `/mcp` and `/.well-known/oauth-protected-resource` (followed or not by `/mcp`) from the assistant's network (claude.ai: `160.79.104.0/21`, published by Anthropic); the identity provider must be reachable from there too.
+4. **Link the account.** Add the connector (claude.ai: the MCP address, then the client id and secret under *Advanced*), sign in. The first call is refused (403) and the Activity tab of Settings, Users shows `mcp.oauth-unlinked` with the identity's subject; edit the user, paste it in *OAuth identity*, save. The assistant then acts as that user, with that user's role, like the user's API key would.
+
+A token opens `/mcp` only, never the rest of the API, and only for the resource it was issued for (audience), from the configured issuer, unexpired and signed with the issuer's key.
+
 Any client by hand:
 
 ```bash

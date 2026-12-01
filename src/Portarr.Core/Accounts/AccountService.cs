@@ -49,6 +49,18 @@ public interface IAccountService
 
     Task<AccountResult<AccountUser>> SetAvatarAsync(AccountActor actor, int id, string? avatarFile, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The identity of the account an identity provider's user is linked to (D-136), as it is now; null when no account is
+    /// linked to that issuer and subject, or when it is disabled.
+    /// </summary>
+    Task<AccountIdentity?> ResolveExternalAsync(string issuer, string subject, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Links an identity provider's user (issuer and subject) to an account, or removes the link when the subject is empty.
+    /// One identity opens one account at most.
+    /// </summary>
+    Task<AccountResult<AccountUser>> SetExternalIdentityAsync(AccountActor actor, int id, string? issuer, string? subject, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<RoleDefinition>> ListRolesAsync(CancellationToken cancellationToken);
 
     Task<AccountResult<RoleDefinition>> CreateRoleAsync(AccountActor actor, string name, string? description, IReadOnlyCollection<string> permissions, CancellationToken cancellationToken);
@@ -436,6 +448,48 @@ public sealed partial class AccountService : IAccountService
         await _store.SetAvatarAsync(id, avatarFile, cancellationToken);
         Invalidate();
         await _audit.AppendAsync("avatar.update", actor.Name, row.Username, avatarFile is null ? "removed" : "changed", actor.Client, cancellationToken);
+        return await UserOrNotFoundAsync(id, cancellationToken);
+    }
+
+    /// <summary>The longest subject or issuer the columns hold.</summary>
+    public const int MaximumExternalLength = 200;
+
+    public async Task<AccountIdentity?> ResolveExternalAsync(string issuer, string subject, CancellationToken cancellationToken)
+    {
+        var row = await _store.FindByExternalAsync(issuer, subject, cancellationToken);
+        return row is null ? null : await ResolveAsync(row.Id, null, cancellationToken);
+    }
+
+    public Task<AccountResult<AccountUser>> SetExternalIdentityAsync(AccountActor actor, int id, string? issuer, string? subject, CancellationToken cancellationToken) =>
+        AloneAsync(() => SetExternalIdentityCoreAsync(actor, id, issuer?.Trim(), subject?.Trim(), cancellationToken), cancellationToken);
+
+    private async Task<AccountResult<AccountUser>> SetExternalIdentityCoreAsync(AccountActor actor, int id, string? issuer, string? subject, CancellationToken cancellationToken)
+    {
+        var unlink = string.IsNullOrEmpty(subject);
+        if (!unlink && (string.IsNullOrEmpty(issuer) || issuer.Length > MaximumExternalLength || subject!.Length > MaximumExternalLength || subject.Any(char.IsWhiteSpace) || subject.Any(char.IsControl)))
+        {
+            return AccountResult<AccountUser>.Fail(AccountError.Invalid, $"externalSubject must be the identity provider's subject (sub): up to {MaximumExternalLength} characters, without spaces.");
+        }
+
+        var row = await _store.FindByIdAsync(id, cancellationToken);
+        if (row is null)
+        {
+            return AccountResult<AccountUser>.Fail(AccountError.NotFound, NoSuchUser);
+        }
+
+        if (!unlink && await _store.FindByExternalAsync(issuer!, subject!, cancellationToken) is { } other && other.Id != id)
+        {
+            return AccountResult<AccountUser>.Fail(AccountError.Conflict, $"That identity is already linked to {other.Username}.");
+        }
+
+        if (unlink ? row.ExternalSubject is null : row.ExternalIssuer == issuer && row.ExternalSubject == subject)
+        {
+            return AccountResult<AccountUser>.Ok(row.ToUser());
+        }
+
+        await _store.SetExternalIdentityAsync(id, unlink ? null : issuer, unlink ? null : subject, cancellationToken);
+        Invalidate();
+        await _audit.AppendAsync(unlink ? "user.external-unlink" : "user.external-link", actor.Name, row.Username, unlink ? null : subject, actor.Client, cancellationToken);
         return await UserOrNotFoundAsync(id, cancellationToken);
     }
 
