@@ -63,7 +63,7 @@
     "jsdom": "31.0.1",
     "msw": "3.0.7",
     "prettier": "3.10.1",
-    "semantic-release": "25.0.9",
+    "semantic-release": "26.0.1",
     "stylelint": "17.16.0",
     "stylelint-config-standard": "40.0.0",
     "typescript": "6.0.3",
