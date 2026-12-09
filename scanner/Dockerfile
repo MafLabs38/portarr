@@ -5,7 +5,7 @@
 #
 # Node 22 runs the TypeScript sources directly (type stripping): no build step, no runtime dependency.
 # Both base images are pinned by version and digest (Dependabot keeps them current): Trivy is the program that reads every layer.
-FROM aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb AS trivy
+FROM aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 AS trivy
 
 FROM node:26.13-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
 COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
