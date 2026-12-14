@@ -2,6 +2,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
     <ProjectReference Include="..\Portarr.Api.V1\Portarr.Api.V1.csproj" />
   </ItemGroup>
