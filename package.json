@@ -72,6 +72,18 @@
     "vitest": "5.1.1"
   },
   "resolutions": {
-    "qs": "6.17.1"
+    "qs": "6.17.1",
+    "tar": "8.0.2",
+    "cross-spawn": "7.1.1",
+    "glob": "14.0.6",
+    "**/eslint-plugin-sonarjs/minimatch": "11.0.10",
+    "**/@stryker-mutator/core/minimatch": "11.0.10",
+    "**/glob/minimatch": "11.0.10",
+    "**/@npmcli/arborist/minimatch": "11.0.10",
+    "**/@npmcli/map-workspaces/minimatch": "11.0.10",
+    "**/@tufjs/models/minimatch": "11.0.10",
+    "**/ignore-walk/minimatch": "11.0.10",
+    "**/libnpmdiff/minimatch": "11.0.10",
+    "**/npm/minimatch": "11.0.10"
   }
 }
