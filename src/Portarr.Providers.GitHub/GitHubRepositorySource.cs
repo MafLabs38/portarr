@@ -279,19 +279,27 @@ public sealed partial class GitHubRepositorySource : ICodeRepositorySource
         }
     }
 
-    /// <summary>The last workflow run started by a push to the default branch (Dependabot and pull request runs say nothing about it).</summary>
+    /// <summary>
+    /// The CI of the default branch: the workflow runs started by the last push to it (Dependabot and pull request runs say nothing about the branch). A push starts several workflows (the build, a code scan…): the one that
+    /// is reported is the one that failed if any did, else one still running, else the latest, so that a workflow that passes never hides one that failed.
+    /// </summary>
     private static async Task<CiRun?> CiAsync(Session session, string path, string branch, CancellationToken cancellationToken)
     {
         try
         {
-            var runs = (await session.GetAsync($"{path}/actions/runs?branch={Uri.EscapeDataString(branch)}&event=push&per_page=1&exclude_pull_requests=true", cancellationToken))
+            var runs = (await session.GetAsync($"{path}/actions/runs?branch={Uri.EscapeDataString(branch)}&event=push&per_page=20&exclude_pull_requests=true", cancellationToken))
                 .Read(GitHubJsonContext.Default.WorkflowRuns);
-            var run = runs?.Runs?.FirstOrDefault();
-            if (run is null)
+            var latest = runs?.Runs?.FirstOrDefault();
+            if (latest is null)
             {
                 return null;
             }
 
+            // The runs of the same commit as the latest one (the API lists the newest first); a run with no commit named stands alone
+            var ofTheLastPush = runs!.Runs!.Where(run => latest.HeadSha is null ? ReferenceEquals(run, latest) : string.Equals(run.HeadSha, latest.HeadSha, StringComparison.Ordinal)).ToList();
+            var run = ofTheLastPush.FirstOrDefault(candidate => CiRun.IsFailure(candidate.Conclusion))
+                ?? ofTheLastPush.FirstOrDefault(candidate => candidate.Conclusion is null)
+                ?? latest;
             Uri.TryCreate(run.HtmlUrl, UriKind.Absolute, out var url);
             return new CiRun(run.Name, run.Status ?? "unknown", run.Conclusion, run.CreatedAt, url);
         }
