@@ -281,7 +281,7 @@ public sealed partial class GitHubRepositorySource : ICodeRepositorySource
 
     /// <summary>
     /// The CI of the default branch: the workflow runs started by the last push to it (Dependabot and pull request runs say nothing about the branch). A push starts several workflows (the build, a code scan…): the one that
-    /// is reported is the one that failed if any did, else one still running, else the latest, so that a workflow that passes never hides one that failed.
+    /// is reported is the one that failed if any did, else one still running, else the latest, so that a workflow that passes never hides one that failed. Only the 20 newest runs are read: a push that starts more workflows than that is not seen in full.
     /// </summary>
     private static async Task<CiRun?> CiAsync(Session session, string path, string branch, CancellationToken cancellationToken)
     {
@@ -289,14 +289,15 @@ public sealed partial class GitHubRepositorySource : ICodeRepositorySource
         {
             var runs = (await session.GetAsync($"{path}/actions/runs?branch={Uri.EscapeDataString(branch)}&event=push&per_page=20&exclude_pull_requests=true", cancellationToken))
                 .Read(GitHubJsonContext.Default.WorkflowRuns);
-            var latest = runs?.Runs?.FirstOrDefault();
-            if (latest is null)
+            var all = runs?.Runs;
+            var latest = all?.FirstOrDefault();
+            if (all is null || latest is null)
             {
                 return null;
             }
 
-            // The runs of the same commit as the latest one (the API lists the newest first); a run with no commit named stands alone
-            var ofTheLastPush = runs!.Runs!.Where(run => latest.HeadSha is null ? ReferenceEquals(run, latest) : string.Equals(run.HeadSha, latest.HeadSha, StringComparison.Ordinal)).ToList();
+            // The runs of the same commit as the latest one (the API lists the newest first)
+            var ofTheLastPush = all.Where(run => string.Equals(run.HeadSha, latest.HeadSha, StringComparison.Ordinal)).ToList();
             var run = ofTheLastPush.FirstOrDefault(candidate => CiRun.IsFailure(candidate.Conclusion))
                 ?? ofTheLastPush.FirstOrDefault(candidate => candidate.Conclusion is null)
                 ?? latest;

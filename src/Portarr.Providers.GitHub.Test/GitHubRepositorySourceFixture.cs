@@ -128,11 +128,25 @@ public sealed class GitHubRepositorySourceFixture
         running.Ci!.Workflow.Should().Be("CI");
         running.Ci.Conclusion.Should().BeNull();
         running.Ci.Failed.Should().BeFalse();
+    }
 
+    [Fact]
+    public async Task should_report_the_latest_workflow_when_the_last_push_has_no_failure_and_an_older_commit_failed()
+    {
         _answers[CiRunsPath] = new(HttpStatusCode.OK, $$"""{ "workflow_runs": [{{Run("CodeQL", "bbb", "success", 3)}}, {{Run("CI", "bbb", "success", 2)}}, {{Run("CI", "aaa", "failure", 1)}}] }""");
         var green = (await Subject().ScanAsync(Source, TestContext.Current.CancellationToken)).Should().ContainSingle().Subject;
         green.Ci!.Failed.Should().BeFalse();
         green.Ci.Workflow.Should().Be("CodeQL", "the latest, when nothing failed or runs");
+    }
+
+    [Fact]
+    public async Task should_stay_cautious_and_report_a_failure_when_the_runs_name_no_commit()
+    {
+        _answers[CiRunsPath] = new(HttpStatusCode.OK, """{ "workflow_runs": [{ "name": "CodeQL", "status": "completed", "conclusion": "success" }, { "name": "CI", "status": "completed", "conclusion": "failure" }] }""");
+
+        var shop = (await Subject().ScanAsync(Source, TestContext.Current.CancellationToken)).Should().ContainSingle().Subject;
+
+        shop.Ci!.Failed.Should().BeTrue("runs that name no commit are not told apart, and a failure among them is not hidden");
     }
 
     [Fact]
