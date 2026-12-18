@@ -66,3 +66,7 @@ GITHUB_TOKEN=<a token> npx semantic-release --dry-run --no-ci --branches develop
 ```
 
 prints the version it would choose and the notes, and publishes nothing.
+
+## Why semantic-release stays at 25.x
+
+semantic-release 26.0.0 to 26.0.2 declare `engines.node >=26.13`. The Dockerfile, the CI workflows and the install step all run Node 22, and `yarn install --frozen-lockfile` fails there on the engines check. Version 26 can be taken only together with a move of those runtimes to Node 26; until then the version is held at 25.0.9.
