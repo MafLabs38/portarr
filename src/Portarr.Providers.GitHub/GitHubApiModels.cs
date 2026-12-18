@@ -96,7 +96,8 @@ internal sealed record WorkflowRun(
     [property: JsonPropertyName("status")] string? Status,
     [property: JsonPropertyName("conclusion")] string? Conclusion,
     [property: JsonPropertyName("created_at")] DateTimeOffset? CreatedAt,
-    [property: JsonPropertyName("html_url")] string? HtmlUrl);
+    [property: JsonPropertyName("html_url")] string? HtmlUrl,
+    [property: JsonPropertyName("head_sha")] string? HeadSha);
 
 [JsonSerializable(typeof(GitHubAccount))]
 [JsonSerializable(typeof(GitHubError))]

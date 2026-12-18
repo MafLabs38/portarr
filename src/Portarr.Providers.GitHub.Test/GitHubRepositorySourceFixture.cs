@@ -30,7 +30,7 @@ public sealed class GitHubRepositorySourceFixture
         _answers["/repos/example/shop/secret-scanning/alerts?state=open&per_page=100&hide_secret=true"] = new(HttpStatusCode.NotFound, """{ "message": "Secret scanning is disabled on this repository." }""");
         Ok("/repos/example/shop/tags?per_page=1", """[{ "name": "v1.2.0" }]""");
         Ok("/repos/example/shop/pulls?state=open&per_page=100", """[{ "user": { "login": "dependabot[bot]" } }, { "user": { "login": "someone" } }]""");
-        Ok("/repos/example/shop/actions/runs?branch=main&event=push&per_page=1&exclude_pull_requests=true", """{ "workflow_runs": [{ "name": "CI", "status": "completed", "conclusion": "failure", "html_url": "https://github.com/example/shop/actions/runs/1" }] }""");
+        Ok("/repos/example/shop/actions/runs?branch=main&event=push&per_page=20&exclude_pull_requests=true", """{ "workflow_runs": [{ "name": "CI", "status": "completed", "conclusion": "failure", "html_url": "https://github.com/example/shop/actions/runs/1" }] }""");
     }
 
     [Fact]
@@ -101,6 +101,52 @@ public sealed class GitHubRepositorySourceFixture
         shop.CodeScanning.Alerts[0].Title.Should().Be("Database query built from user-controlled sources");
         shop.CodeScanning.Alerts[1].Severity.Should().BeNull();
         shop.SecretScanning.Alerts.Should().ContainSingle().Which.Title.Should().Be("GitHub Personal Access Token");
+    }
+
+    private const string CiRunsPath = "/repos/example/shop/actions/runs?branch=main&event=push&per_page=20&exclude_pull_requests=true";
+
+    private static string Run(string name, string sha, string? conclusion, int id) =>
+        $$"""{ "name": "{{name}}", "head_sha": "{{sha}}", "status": "{{(conclusion is null ? "in_progress" : "completed")}}", "conclusion": {{(conclusion is null ? "null" : $"\"{conclusion}\"")}}, "html_url": "https://github.com/example/shop/actions/runs/{{id}}" }""";
+
+    [Fact]
+    public async Task should_report_the_workflow_that_failed_on_the_last_push_even_when_another_one_passed_after_it()
+    {
+        // CodeQL is listed first (the newest) and passed; the build of the same commit failed: the branch is red. An older commit's failure says nothing
+        _answers[CiRunsPath] = new(HttpStatusCode.OK, $$"""{ "workflow_runs": [{{Run("CodeQL", "bbb", "success", 3)}}, {{Run("CI", "bbb", "failure", 2)}}, {{Run("CI", "aaa", "failure", 1)}}] }""");
+
+        var shop = (await Subject().ScanAsync(Source, TestContext.Current.CancellationToken)).Should().ContainSingle().Subject;
+
+        shop.Ci!.Workflow.Should().Be("CI");
+        shop.Ci.Failed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task should_report_a_workflow_still_running_when_none_of_the_last_push_failed_and_a_past_failure_is_forgotten()
+    {
+        _answers[CiRunsPath] = new(HttpStatusCode.OK, $$"""{ "workflow_runs": [{{Run("CodeQL", "bbb", "success", 3)}}, {{Run("CI", "bbb", null, 2)}}, {{Run("CI", "aaa", "failure", 1)}}] }""");
+        var running = (await Subject().ScanAsync(Source, TestContext.Current.CancellationToken)).Should().ContainSingle().Subject;
+        running.Ci!.Workflow.Should().Be("CI");
+        running.Ci.Conclusion.Should().BeNull();
+        running.Ci.Failed.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task should_report_the_latest_workflow_when_the_last_push_has_no_failure_and_an_older_commit_failed()
+    {
+        _answers[CiRunsPath] = new(HttpStatusCode.OK, $$"""{ "workflow_runs": [{{Run("CodeQL", "bbb", "success", 3)}}, {{Run("CI", "bbb", "success", 2)}}, {{Run("CI", "aaa", "failure", 1)}}] }""");
+        var green = (await Subject().ScanAsync(Source, TestContext.Current.CancellationToken)).Should().ContainSingle().Subject;
+        green.Ci!.Failed.Should().BeFalse();
+        green.Ci.Workflow.Should().Be("CodeQL", "the latest, when nothing failed or runs");
+    }
+
+    [Fact]
+    public async Task should_stay_cautious_and_report_a_failure_when_the_runs_name_no_commit()
+    {
+        _answers[CiRunsPath] = new(HttpStatusCode.OK, """{ "workflow_runs": [{ "name": "CodeQL", "status": "completed", "conclusion": "success" }, { "name": "CI", "status": "completed", "conclusion": "failure" }] }""");
+
+        var shop = (await Subject().ScanAsync(Source, TestContext.Current.CancellationToken)).Should().ContainSingle().Subject;
+
+        shop.Ci!.Failed.Should().BeTrue("runs that name no commit are not told apart, and a failure among them is not hidden");
     }
 
     [Fact]
