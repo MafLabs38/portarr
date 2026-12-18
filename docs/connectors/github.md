@@ -13,7 +13,7 @@ Create a **fine-grained personal access token** (*Settings → Developer setting
 | Dependabot alerts | Read-only | open Dependabot alerts |
 | Code scanning alerts | Read-only | open code scanning alerts |
 | Secret scanning alerts | Read-only | open secret scanning alerts |
-| Actions | Read-only | the last workflow run of the default branch |
+| Actions | Read-only | the workflow runs of the last push to the default branch: the one that failed, if any did |
 | Pull requests | Read-only | Dependabot pull requests waiting |
 
 No write permission, no account permission. A classic token with broad scopes works but gives Portarr far more than it needs: do not use one in production.
@@ -51,7 +51,7 @@ apps:
 | `GET /repos/{repo}/secret-scanning/alerts?state=open` | open secrets, each with the kind of secret and its link, never its value (`hide_secret=true`); "disabled" means **off** |
 | `GET /repos/{repo}/releases/latest`, then `/tags` | latest release, else latest tag |
 | `GET /repos/{repo}/pulls?state=open` | pull requests opened by `dependabot[bot]` |
-| `GET /repos/{repo}/actions/runs?branch={default}&event=push&per_page=1` | the last CI run of the default branch |
+| `GET /repos/{repo}/actions/runs?branch={default}&event=push&per_page=20` | the CI of the default branch: of the runs of its last push (the build, a code scan…), the one that failed if any did, else one still running, else the latest |
 
 ## Rate limits
 
