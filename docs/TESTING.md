@@ -132,7 +132,6 @@ The renderers are tested with **golden files**: `src/Portarr.Providers.McpClient
 | Quality and coverage | SonarQube (Quality Gate) | PR |
 | Static security analysis (SAST) | CodeQL (C#, TypeScript, workflows), `security-and-quality` queries | PR + weekly |
 | AI review (advisory) | The agents of review-kit (their rules, [THREAT-MODEL.md](THREAT-MODEL.md) and `.claude/review/`, [ADR 0027](adr/0027-the-review-agents-come-from-review-kit-and-follow-its-rules.md)), one PR comment each, never blocking on their own; a second round reviews what changed since the first, then stop. The author answers each finding that is not a nit in `docs/review-decisions/<pr>.md` (fixed, or declined with the reason; a blocking one declined needs the maintainer, [ADR 0015](adr/0015-review-findings-are-answered-in-a-register-the-agents-read.md)), which the `review-decisions` job checks with review-kit's checker, before asking for the merge | PR opened / ready, or `ai-review` label; not with `skip-quality`; locally before a vertical PR with the `review-vertical` skill |
-| Mutation testing | Stryker.NET (Core) and StrykerJS (frontend): do the tests catch injected bugs? Score and survivors in the job summary | weekly |
 | Secrets and privacy | gitleaks + denylist of personal values | pre-commit + PR |
 | Vulnerabilities | Trivy (image and dependencies), Dependabot | PR + daily |
 | Dependency licenses | license scan (compatibility with the project license) | PR |
@@ -152,7 +151,6 @@ The renderers are tested with **golden files**: `src/Portarr.Providers.McpClient
 | Flaky tests | A flaky test is quarantined (`[Flaky]` tag) with an open issue; quarantine lasts no longer than 2 weeks |
 | Visual regression | Any difference is explicitly approved in the PR |
 | CodeQL | No high or critical alert on new code |
-| Mutation score | Reported, not enforced: a surviving mutant in code a vertical relies on is a missing test, a survivor in glue code is not |
 
 ---
 
@@ -180,8 +178,6 @@ dotnet test --solution src/Portarr.sln -- --filter-not-trait "Category=Integrati
 dotnet test --solution src/Portarr.sln -- --filter-trait "Category=Integration" --ignore-exit-code 8       # integration (Docker required)
 yarn test                                                       # frontend unit tests (Vitest)
 yarn e2e                                                        # Playwright against the e2e stack
-(cd src/Portarr.Core.Test && dotnet tool restore && dotnet stryker)   # mutation testing, backend (~1 min)
-yarn stryker run                                                # mutation testing, frontend (~15 min)
 ```
 
 > Integration and E2E tests start containers and are CPU-intensive. On a small machine, prefer CI, or limit the test process's resources.
