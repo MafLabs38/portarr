@@ -34,7 +34,7 @@ A Kubernetes node is read at `http://<InternalIP>:<port>/metrics`, or through th
 
 The load includes I/O wait (and steal), like `top`'s 100 − `id` and Unraid's dashboard: a host stuck on its disks is busy. The first read of a machine, and a read whose counters went backwards (reboot, a CPU taken offline), have no CPU yet.
 
-A cpu whose counters are all zero is left out, of the core count as of the load: it has never run. That is how lxcfs lists, inside a Proxmox LXC container, the host's cpus outside the container's set; the container's other figures (`/proc/stat` of its own cpus, memory, load average) are already its own.
+A cpu whose counters are all zero is left out of the core count and of the load: it has never run. That is how lxcfs lists, inside an LXC container (Proxmox, LXD, Incus), the host's cpus outside the container's set; the container's other figures (`/proc/stat` of its own cpus, memory, load average) are already its own.
 
 Memory, from /proc/meminfo:
 
