@@ -150,7 +150,10 @@ internal static class NodeExporterParser
         public NodeExporterCounters ToCounters()
         {
             return new NodeExporterCounters(
-                _cpus.ToDictionary(c => c.Key, c => new CpuTimes(c.Value.Idle, c.Value.Iowait, c.Value.Total), StringComparer.Ordinal),
+                // A cpu with every counter at zero has never run: in an LXC container, lxcfs lists the host's cpus outside the container's set
+                // that way. Counted, they would raise the capacity to the host's and spread the container's load over cores it does not have.
+                _cpus.Where(c => c.Value.Total > 0)
+                    .ToDictionary(c => c.Key, c => new CpuTimes(c.Value.Idle, c.Value.Iowait, c.Value.Total), StringComparer.Ordinal),
                 _memory,
                 _load1,
                 _temperature,

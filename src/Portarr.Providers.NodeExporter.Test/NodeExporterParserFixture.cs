@@ -80,6 +80,24 @@ public sealed class NodeExporterParserFixture
     }
 
     [Fact]
+    public async Task should_leave_out_the_cpus_an_lxc_container_does_not_have()
+    {
+        // lxcfs in a Proxmox LXC with two cpus out of five: the others are listed with every counter at zero.
+        var counters = await ParseAsync("""
+            node_cpu_seconds_total{cpu="0",mode="idle"} 0
+            node_cpu_seconds_total{cpu="0",mode="user"} 0
+            node_cpu_seconds_total{cpu="1",mode="idle"} 0
+            node_cpu_seconds_total{cpu="1",mode="user"} 0
+            node_cpu_seconds_total{cpu="3",mode="idle"} 15598.86
+            node_cpu_seconds_total{cpu="3",mode="user"} 17177.78
+            node_cpu_seconds_total{cpu="4",mode="idle"} 15491.43
+            node_cpu_seconds_total{cpu="4",mode="user"} 0
+            """);
+
+        counters.Cpus.Keys.Should().BeEquivalentTo("3", "4");
+    }
+
+    [Fact]
     public async Task should_take_the_hottest_cpu_sensor_and_ignore_disks()
     {
         var counters = await ParseAsync(Scrape);
