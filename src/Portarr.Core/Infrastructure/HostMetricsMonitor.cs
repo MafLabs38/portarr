@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -50,9 +49,9 @@ public sealed partial class HostMetricsMonitor : BackgroundService, IHostMetrics
     private readonly Dictionary<HostMachineKey, Task> _running = [];
     private readonly List<Channel<HostMetricsView>> _subscribers = [];
 
-    // Whether the hypervisor last said the machine is one of its containers: while it cannot be read, a known container shows no
-    // CPU rather than its host's.
-    private readonly ConcurrentDictionary<HostMachineKey, bool> _containers = new();
+    // The machines their hypervisor last called one of its containers: while it cannot be read, such a machine shows no CPU rather
+    // than its host's. Guarded by the gate.
+    private readonly HashSet<HostMachineKey> _containers = [];
     private volatile IReadOnlyDictionary<HostMachineKey, HostMetricsView> _current = new Dictionary<HostMachineKey, HostMetricsView>();
 
     public HostMetricsMonitor(
@@ -205,20 +204,41 @@ public sealed partial class HostMetricsMonitor : BackgroundService, IHostMetrics
         var source = host is null ? null : _containerSources.FirstOrDefault(s => s.Supports(host));
         if (host is null || source is null)
         {
-            _containers.TryRemove(target.Key, out _);
+            RememberContainer(target.Key, false);
             return reading;
         }
 
         try
         {
             var cpu = await source.ReadAsync(host, target.MachineId, cancellationToken);
-            _containers[target.Key] = cpu is not null;
+            RememberContainer(target.Key, cpu is not null);
             return cpu is null ? reading : AsContainer(reading, cpu);
         }
         catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
         {
             LogContainerCpuFailed(target.Environment.Id, target.MachineId, host.Id, exception.Message);
-            return _containers.GetValueOrDefault(target.Key) ? reading with { CpuPercent = null, IowaitPercent = null, CorePercents = null } : reading;
+            bool known;
+            lock (_gate)
+            {
+                known = _containers.Contains(target.Key);
+            }
+
+            return known ? reading with { CpuPercent = null, IowaitPercent = null, CorePercents = null } : reading;
+        }
+    }
+
+    private void RememberContainer(HostMachineKey key, bool isContainer)
+    {
+        lock (_gate)
+        {
+            if (isContainer)
+            {
+                _containers.Add(key);
+            }
+            else
+            {
+                _containers.Remove(key);
+            }
         }
     }
 
@@ -293,7 +313,7 @@ public sealed partial class HostMetricsMonitor : BackgroundService, IHostMetrics
         {
             _history.Remove(gone);
             _schedule.Remove(gone);
-            _containers.TryRemove(gone, out _);
+            _containers.Remove(gone);
         }
 
         _current = _current.Where(e => keys.Contains(e.Key)).ToDictionary(e => e.Key, e => e.Value);

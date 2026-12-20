@@ -100,10 +100,47 @@ public sealed class HostMetricsMonitorFixture
         _containerCpu.ReadAsync(Arg.Any<CatalogEnvironment>(), "ct-1", Arg.Any<CancellationToken>()).Returns<ContainerCpu?>(_ => throw new HttpRequestException("refused"));
         await monitor.SampleAsync(TestContext.Current.CancellationToken);
 
+        await _containerCpu.Received(2).ReadAsync(Arg.Any<CatalogEnvironment>(), "ct-1", Arg.Any<CancellationToken>());
         var view = monitor.Current[Guest];
         view.Error.Should().BeNull("the agent itself answered");
         (view.Latest!.CpuPercent, view.Latest.CorePercents).Should().Be(((double?)null, (IReadOnlyList<double>?)null), "the 80 % node_exporter sees is the host's work");
         view.Latest.Memory.UsedBytes.Should().Be(6_000);
+    }
+
+    [Fact]
+    public async Task should_show_no_cpu_for_a_stopped_container_rather_than_the_hosts()
+    {
+        UseCatalog(GuestsCatalog);
+        Answer(Reading(cpu: 80, usedBytes: 6_000));
+        _containerCpu.ReadAsync(Arg.Any<CatalogEnvironment>(), "ct-1", Arg.Any<CancellationToken>()).Returns(new ContainerCpu(2, null));
+        var monitor = Monitor();
+
+        await monitor.SampleAsync(TestContext.Current.CancellationToken);
+
+        var reading = monitor.Current[Guest].Latest!;
+        (reading.Cores, reading.CpuPercent).Should().Be((2, (double?)null));
+    }
+
+    [Fact]
+    public async Task should_forget_a_container_once_its_host_is_no_longer_read_for_it()
+    {
+        UseCatalog(GuestsCatalog);
+        Answer(Reading(cpu: 80, usedBytes: 6_000));
+        _containerCpu.ReadAsync(Arg.Any<CatalogEnvironment>(), "ct-1", Arg.Any<CancellationToken>()).Returns(new ContainerCpu(2, 0.5));
+        var monitor = Monitor();
+        await monitor.SampleAsync(TestContext.Current.CancellationToken);
+
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        _containerCpu.Supports(Arg.Any<CatalogEnvironment>()).Returns(false);
+        await monitor.SampleAsync(TestContext.Current.CancellationToken);
+        monitor.Current[Guest].Latest!.CpuPercent.Should().Be(80, "no connector reads the host any more");
+
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        _containerCpu.Supports(Arg.Any<CatalogEnvironment>()).Returns(true);
+        _containerCpu.ReadAsync(Arg.Any<CatalogEnvironment>(), "ct-1", Arg.Any<CancellationToken>()).Returns<ContainerCpu?>(_ => throw new HttpRequestException("refused"));
+        await monitor.SampleAsync(TestContext.Current.CancellationToken);
+
+        monitor.Current[Guest].Latest!.CpuPercent.Should().Be(80, "what the host said before it stopped being read is forgotten");
     }
 
     [Fact]

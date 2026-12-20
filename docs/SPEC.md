@@ -2,7 +2,7 @@
 
 > **Status**: draft v0.3, requirements gathering well advanced.
 > **Related documents**: [DESIGN.md](DESIGN.md) (UI guidelines) · [TESTING.md](TESTING.md) (testing strategy) · [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) (plan by verticals)
-> **Last updated**: 2026-11-30
+> **Last updated**: 2026-12-20
 > **Audience**: the project owner, contributors, and mockup tools (this file is self-contained enough to produce mockups from).
 >
 > ⚠️ This document is intended for the **public repo**. It contains **no real infrastructure values**. All names (`server-1`, `homelab.example`, "Media" stack…) are examples.

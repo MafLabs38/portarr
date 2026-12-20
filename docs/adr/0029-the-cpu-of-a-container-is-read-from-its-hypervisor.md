@@ -1,6 +1,6 @@
 # 0029 — The CPU of a container declared as a machine is read from its hypervisor
 
-- **Status**: proposed
+- **Status**: proposed (accepted when the pull request that carries it is merged)
 - **Date**: 2026-12-20
 - **Spec**: D-137 (amends D-72 for these machines; follows [0021](0021-a-host-without-an-engine-and-a-proxmox-node-are-runtimes.md))
 
