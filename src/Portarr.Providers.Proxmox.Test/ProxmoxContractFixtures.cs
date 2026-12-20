@@ -76,6 +76,16 @@ public sealed class ProxmoxInfrastructureSourceContractFixture : InfrastructureS
     }
 }
 
+/// <summary>The Proxmox node against the container CPU contract, with a fake Proxmox API (D-137).</summary>
+public sealed class ProxmoxContainerCpuSourceContractFixture : ContainerCpuSourceContract
+{
+    protected override ContainerCpuSourceHarness Arrange()
+    {
+        var api = new FakeProxmox();
+        return new ContainerCpuSourceHarness(api.Source, FakeProxmox.Environment, FakeProxmox.Unsupported, "jellyfin", api.Fail, () => api.Methods.ToList());
+    }
+}
+
 /// <summary>The <c>proxmox:</c> section against the connector contract (ADR 0013).</summary>
 public sealed class ProxmoxEnvironmentConnectorContractFixture : EnvironmentConnectorContract
 {

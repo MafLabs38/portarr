@@ -36,6 +36,10 @@ environments:
 
 A container is `Running` (running), `Exited` (stopped) or `Paused`. Its CPU is the fraction of its own cores in use, shown in cores; its memory is shown against its limit.
 
+## An LXC declared as a machine
+
+When an LXC also has an environment of its own (`runtime: machine` or a Docker host, with a node_exporter inside) that names the node as `host`, its card takes its **cores and CPU in use from the node** (`cpus` and `cpu` of the container whose name equals the environment id, case ignored), not from node_exporter: inside an LXC, lxcfs gives the host's counters of the container's cpus (D-137). It has no per-cpu bars and no I/O wait; memory, disks and network stay node_exporter's. While the node cannot be read, a container it already recognised shows no CPU rather than its host's.
+
 ## Creating the token (once, on the node)
 
 ```bash

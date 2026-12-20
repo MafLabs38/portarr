@@ -25,7 +25,8 @@ public interface IHostMetricsMonitor
 /// Never persisted (D-54). A Docker host's agent comes from the catalog (<c>hostMetrics</c>); a cluster's nodes
 /// come from the Infrastructure monitor's last sample (name and InternalIP) and <c>kubernetes.nodeExporter</c>.
 /// Each machine is read on its own, with a timeout, and never twice at once; a machine whose agent fails is
-/// retried after 1, 2, 4… up to 30 s, with the reason kept.
+/// retried after 1, 2, 4… up to 30 s, with the reason kept. The CPU of a machine that is a container of its hypervisor (a
+/// Proxmox LXC) is taken from the hypervisor (<see cref="IContainerCpuSource"/>): node_exporter inside it counts the host's work.
 /// </summary>
 public sealed partial class HostMetricsMonitor : BackgroundService, IHostMetricsMonitor
 {
@@ -38,6 +39,7 @@ public sealed partial class HostMetricsMonitor : BackgroundService, IHostMetrics
     private readonly ICatalogService _catalogService;
     private readonly IInfrastructureMonitor _infrastructure;
     private readonly IEnumerable<IHostMetricsSource> _sources;
+    private readonly IEnumerable<IContainerCpuSource> _containerSources;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<HostMetricsMonitor> _logger;
 
@@ -46,18 +48,24 @@ public sealed partial class HostMetricsMonitor : BackgroundService, IHostMetrics
     private readonly Dictionary<HostMachineKey, (int Failures, DateTimeOffset Due)> _schedule = [];
     private readonly Dictionary<HostMachineKey, Task> _running = [];
     private readonly List<Channel<HostMetricsView>> _subscribers = [];
+
+    // The machines their hypervisor last called one of its containers: while it cannot be read, such a machine shows no CPU rather
+    // than its host's. Guarded by the gate.
+    private readonly HashSet<HostMachineKey> _containers = [];
     private volatile IReadOnlyDictionary<HostMachineKey, HostMetricsView> _current = new Dictionary<HostMachineKey, HostMetricsView>();
 
     public HostMetricsMonitor(
         ICatalogService catalogService,
         IInfrastructureMonitor infrastructure,
         IEnumerable<IHostMetricsSource> sources,
+        IEnumerable<IContainerCpuSource> containerSources,
         TimeProvider timeProvider,
         ILogger<HostMetricsMonitor> logger)
     {
         _catalogService = catalogService;
         _infrastructure = infrastructure;
         _sources = sources;
+        _containerSources = containerSources;
         _timeProvider = timeProvider;
         _logger = logger;
     }
@@ -174,13 +182,72 @@ public sealed partial class HostMetricsMonitor : BackgroundService, IHostMetrics
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(ReadTimeout);
             var reading = await source.ReadAsync(target, timeout.Token);
-            Store(target, reading, null);
+            Store(target, await WithContainerCpuAsync(target, reading, cancellationToken, timeout.Token), null);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             LogReadFailed(target.Environment.Id, target.MachineId, exception.Message);
             Store(target, null, ReasonCodes.From(exception));
         }
+    }
+
+    /// <summary>
+    /// The reading, with its CPU taken from the hypervisor when the machine is one of its containers (an LXC): inside one, lxcfs
+    /// gives node_exporter the host's counters of the container's cpus, everything every guest runs on them. A VM, or a machine
+    /// whose host has no such connector, keeps its reading. When the hypervisor cannot be read, a machine it last called a container
+    /// has no CPU (unknown, never its host's), and one it never answered for keeps node_exporter's.
+    /// </summary>
+    private async Task<HostReading> WithContainerCpuAsync(HostMetricsTarget target, HostReading reading, CancellationToken stoppingToken, CancellationToken cancellationToken)
+    {
+        var hostId = target.Environment.HostOf(target.MachineId);
+        var host = hostId is null ? null : _catalogService.Current.Catalog.Environments.FirstOrDefault(e => e.Id == hostId);
+        var source = host is null ? null : _containerSources.FirstOrDefault(s => s.Supports(host));
+        if (host is null || source is null)
+        {
+            RememberContainer(target.Key, false);
+            return reading;
+        }
+
+        try
+        {
+            var cpu = await source.ReadAsync(host, target.MachineId, cancellationToken);
+            RememberContainer(target.Key, cpu is not null);
+            return cpu is null ? reading : AsContainer(reading, cpu);
+        }
+        catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
+        {
+            LogContainerCpuFailed(target.Environment.Id, target.MachineId, host.Id, exception.Message);
+            bool known;
+            lock (_gate)
+            {
+                known = _containers.Contains(target.Key);
+            }
+
+            return known ? reading with { CpuPercent = null, IowaitPercent = null, CorePercents = null } : reading;
+        }
+    }
+
+    private void RememberContainer(HostMachineKey key, bool isContainer)
+    {
+        lock (_gate)
+        {
+            if (isContainer)
+            {
+                _containers.Add(key);
+            }
+            else
+            {
+                _containers.Remove(key);
+            }
+        }
+    }
+
+    /// <summary>A container's CPU as its host counts it: its cores (its limit, rounded up) and its use of them; no per-cpu or I/O wait view of a container.</summary>
+    private static HostReading AsContainer(HostReading reading, ContainerCpu cpu)
+    {
+        var cores = cpu.Cores > 0 ? (int)Math.Ceiling(cpu.Cores) : reading.Cores;
+        double? percent = cpu.CpuCores is { } used && cores > 0 ? Math.Clamp(used / cores * 100, 0, 100) : null;
+        return reading with { Cores = cores, CpuPercent = percent, IowaitPercent = null, CorePercents = null };
     }
 
     private void Store(HostMetricsTarget target, HostReading? reading, string? error)
@@ -246,6 +313,7 @@ public sealed partial class HostMetricsMonitor : BackgroundService, IHostMetrics
         {
             _history.Remove(gone);
             _schedule.Remove(gone);
+            _containers.Remove(gone);
         }
 
         _current = _current.Where(e => keys.Contains(e.Key)).ToDictionary(e => e.Key, e => e.Value);
@@ -256,4 +324,7 @@ public sealed partial class HostMetricsMonitor : BackgroundService, IHostMetrics
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Host agent of {EnvironmentId}/{MachineId} could not be read: {Reason}")]
     private partial void LogReadFailed(string environmentId, string machineId, string reason);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "CPU of {EnvironmentId}/{MachineId} could not be read from its host {HostId}: {Reason}")]
+    private partial void LogContainerCpuFailed(string environmentId, string machineId, string hostId, string reason);
 }
