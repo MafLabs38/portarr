@@ -76,6 +76,39 @@ public sealed class ProxmoxSourceFixture
     }
 
     [Fact]
+    public async Task should_give_the_cpu_of_a_container_declared_as_a_machine_from_the_node_by_its_name()
+    {
+        var source = Source();
+
+        var cpu = await source.ReadAsync(Environment, "JellyFin", TestContext.Current.CancellationToken);
+
+        cpu.Should().Be(new ContainerCpu(4, 2), "its cores are its limit and its use is the node's count of it, whatever the case of the name");
+        (await source.ReadAsync(Environment, "wiki", TestContext.Current.CancellationToken)).Should().Be(new ContainerCpu(1, null), "a stopped container has no use");
+        (await source.ReadAsync(Environment, "server-3", TestContext.Current.CancellationToken)).Should().BeNull("a VM or another machine is not one of its containers");
+    }
+
+    [Fact]
+    public async Task should_read_the_containers_of_a_node_at_most_once_per_interval_for_the_cpu_of_its_machines()
+    {
+        var source = Source();
+
+        await source.ReadAsync(Environment, "jellyfin", TestContext.Current.CancellationToken);
+        await source.ReadAsync(Environment, "wiki", TestContext.Current.CancellationToken);
+        _clock.Advance(source.Interval);
+        await source.ReadAsync(Environment, "jellyfin", TestContext.Current.CancellationToken);
+
+        _requests.Should().HaveCount(2, "a machine read every second does not ask the node every second");
+    }
+
+    [Fact]
+    public async Task should_not_guess_which_container_is_meant_when_two_have_the_name()
+    {
+        _bodyForEverything = """{ "data": [ { "vmid": 110, "name": "twin", "status": "running", "cpus": 2, "cpu": 0.5 }, { "vmid": 111, "name": "twin", "status": "running", "cpus": 2, "cpu": 0.1 } ] }""";
+
+        (await Source().ReadAsync(Environment, "twin", TestContext.Current.CancellationToken)).Should().BeNull();
+    }
+
+    [Fact]
     public async Task should_fail_when_the_node_is_not_the_one_declared()
     {
         var source = Source();
