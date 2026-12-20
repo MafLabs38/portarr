@@ -32,6 +32,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # The pipeline ships nothing: "ci" keeps its updates out of the releases, where "chore(deps)" makes one (.releaserc.json)
+    commit-message:
+      prefix: "ci"
     groups:
       # init and analyze must move together: one without the other fails the CodeQL job of every pull request.
       codeql-action:
