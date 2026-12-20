@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Portarr.Core.Catalog;
+using Portarr.Core.Infrastructure;
 using Portarr.Core.Workloads;
 
 namespace Portarr.Integration.Test.Api;
@@ -61,6 +62,9 @@ public sealed class McpToolsHosts : IAsyncLifetime
         var factory = new PortarrFactory(options, settings);
         factory.Workloads.Workloads["server-1"] = [FakeWorkloadSource.Container("server-1", "jellyfin")];
         await factory.Services.GetRequiredService<IWorkloadInventory>().RefreshAsync(TestContext.Current.CancellationToken);
+        // The monitor reads each environment once when it starts and then only when the test clock ticks, which it never does here: if that first
+        // reading came before the catalog was loaded, the infrastructure would stay unread. Read it now, so the tools answer from a known state.
+        await factory.Services.GetRequiredService<IInfrastructureMonitor>().SampleAsync(TestContext.Current.CancellationToken);
         return (factory, options.DataFolder);
     }
 }
