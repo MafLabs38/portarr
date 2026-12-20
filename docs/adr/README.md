@@ -33,3 +33,4 @@ An accepted ADR is never edited to change its decision: a new ADR supersedes it.
 | [0026](0026-the-catalog-has-no-approval-step.md) | The catalog has no approval step: the role decides | D-134 |
 | [0027](0027-the-review-agents-come-from-review-kit-and-follow-its-rules.md) | The review agents come from review-kit and follow its rules | D-135 |
 | [0028](0028-oauth-on-the-mcp-endpoint-for-hosted-assistants.md) | OAuth on the MCP endpoint for hosted assistants | D-136 |
+| [0029](0029-the-cpu-of-a-container-is-read-from-its-hypervisor.md) | The CPU of a container declared as a machine is read from its hypervisor | D-137 |
