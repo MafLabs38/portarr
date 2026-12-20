@@ -142,12 +142,16 @@ public sealed record AlertScan(ScanningState State, AlertCounts Counts, string? 
 }
 
 /// <summary>
-/// The last CI run on the default branch (pushes only: a Dependabot or pull request run says nothing about the
-/// branch). <c>Conclusion</c>: success, failure, cancelled, timed_out…, or null while it runs.
+/// The CI of the default branch: of the runs of its last push (a Dependabot or pull request run says nothing about the
+/// branch), the one that failed if any did, else one still running, else the latest. <c>Conclusion</c>: success,
+/// failure, cancelled, timed_out…, or null while it runs.
 /// </summary>
 public sealed record CiRun(string? Workflow, string Status, string? Conclusion, DateTimeOffset? At, Uri? Url)
 {
-    public bool Failed => Conclusion is "failure" or "timed_out" or "startup_failure";
+    public bool Failed => IsFailure(Conclusion);
+
+    /// <summary>Whether a conclusion of a run is a failure.</summary>
+    public static bool IsFailure(string? conclusion) => conclusion is "failure" or "timed_out" or "startup_failure";
 }
 
 /// <summary>The latest release of a repository, or its latest tag when it publishes no release.</summary>

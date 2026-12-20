@@ -46,7 +46,7 @@ See the full [specification](docs/SPEC.md).
 
 ## Development
 
-Requirements: .NET 10 SDK, Node.js 22 with Corepack (Yarn 1), Docker for integration and end-to-end tests.
+Requirements: .NET 10 SDK, Node.js 26.13 or newer with Corepack (Yarn 1), Docker for integration and end-to-end tests.
 
 ```bash
 dotnet run --project src/Portarr.Host        # API on http://localhost:8484
