@@ -21,6 +21,7 @@ public sealed class HostMetricsMonitorFixture
 
     private readonly FakeTimeProvider _clock = new(Now);
     private readonly IHostMetricsSource _source = Substitute.For<IHostMetricsSource>();
+    private readonly IContainerCpuSource _containerCpu = Substitute.For<IContainerCpuSource>();
     private readonly IInfrastructureMonitor _infrastructure = Substitute.For<IInfrastructureMonitor>();
     private readonly ICatalogService _catalogService = Substitute.For<ICatalogService>();
 
@@ -30,7 +31,92 @@ public sealed class HostMetricsMonitorFixture
         _source.TargetsOf(Arg.Any<CatalogEnvironment>(), Arg.Any<EnvironmentMetrics?>())
             .Returns(call => call.Arg<CatalogEnvironment>() is { } environment && environment.Declares("hostMetrics") ? [new HostMetricsTarget(environment, environment.Id, new Uri("http://10.0.0.10:9100/metrics"))] : []);
         _infrastructure.Current.Returns(new Dictionary<string, EnvironmentMetrics>());
+        _containerCpu.Supports(Arg.Is<CatalogEnvironment>(e => e.Id == "hv")).Returns(true);
         UseCatalog(Catalog);
+    }
+
+    private const string GuestsCatalog = """
+        environments:
+          - { id: hv, docker: { url: "http://10.0.0.30:2375" } }
+          - { id: ct-1, host: hv, docker: { url: "http://10.0.0.31:2375" }, hostMetrics: { nodeExporter: "http://10.0.0.31:9100/metrics" } }
+        """;
+
+    private static readonly HostMachineKey Guest = new("ct-1", "ct-1");
+
+    [Fact]
+    public async Task should_take_the_cpu_of_a_container_on_its_hypervisor_from_the_hypervisor_and_keep_the_rest_of_its_agent()
+    {
+        UseCatalog(GuestsCatalog);
+        Answer(Reading(cpu: 80, usedBytes: 6_000));
+        _containerCpu.ReadAsync(Arg.Any<CatalogEnvironment>(), "ct-1", Arg.Any<CancellationToken>()).Returns(new ContainerCpu(2, 0.5));
+        var monitor = Monitor();
+
+        await monitor.SampleAsync(TestContext.Current.CancellationToken);
+
+        var view = monitor.Current[Guest];
+        (view.Latest!.Cores, view.Latest.CpuPercent, view.Latest.IowaitPercent, view.Latest.CorePercents).Should().Be((2, 25.0, (double?)null, (IReadOnlyList<double>?)null), "inside an LXC node_exporter counts the host's work on the container's cpus");
+        view.Latest.Memory.UsedBytes.Should().Be(6_000, "the memory lxcfs gives is the container's own");
+        view.History.Should().ContainSingle().Which.CpuPercent.Should().Be(25);
+        await _containerCpu.Received().ReadAsync(Arg.Is<CatalogEnvironment>(e => e.Id == "hv"), "ct-1", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task should_leave_a_vm_on_its_hypervisor_as_its_agent_reads_it()
+    {
+        UseCatalog(GuestsCatalog);
+        Answer(Reading(cpu: 12, usedBytes: 6_000));
+        _containerCpu.ReadAsync(Arg.Any<CatalogEnvironment>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((ContainerCpu?)null);
+        var monitor = Monitor();
+
+        await monitor.SampleAsync(TestContext.Current.CancellationToken);
+
+        var reading = monitor.Current[Guest].Latest!;
+        (reading.Cores, reading.CpuPercent, reading.IowaitPercent).Should().Be((2, 12.0, 1.0), "a VM has its own kernel: its agent is right");
+        reading.CorePercents.Should().Equal(12, 12);
+    }
+
+    [Fact]
+    public async Task should_not_ask_a_hypervisor_about_a_machine_that_is_not_on_one()
+    {
+        Answer(Reading(cpu: 12, usedBytes: 6_000));
+        var monitor = Monitor();
+
+        await monitor.SampleAsync(TestContext.Current.CancellationToken);
+
+        monitor.Current[Machine].Latest!.CpuPercent.Should().Be(12);
+        await _containerCpu.DidNotReceive().ReadAsync(Arg.Any<CatalogEnvironment>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task should_show_no_cpu_rather_than_the_hosts_when_the_hypervisor_of_a_known_container_cannot_be_read()
+    {
+        UseCatalog(GuestsCatalog);
+        Answer(Reading(cpu: 80, usedBytes: 6_000));
+        _containerCpu.ReadAsync(Arg.Any<CatalogEnvironment>(), "ct-1", Arg.Any<CancellationToken>()).Returns(new ContainerCpu(2, 0.5));
+        var monitor = Monitor();
+        await monitor.SampleAsync(TestContext.Current.CancellationToken);
+
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        _containerCpu.ReadAsync(Arg.Any<CatalogEnvironment>(), "ct-1", Arg.Any<CancellationToken>()).Returns<ContainerCpu?>(_ => throw new HttpRequestException("refused"));
+        await monitor.SampleAsync(TestContext.Current.CancellationToken);
+
+        var view = monitor.Current[Guest];
+        view.Error.Should().BeNull("the agent itself answered");
+        (view.Latest!.CpuPercent, view.Latest.CorePercents).Should().Be(((double?)null, (IReadOnlyList<double>?)null), "the 80 % node_exporter sees is the host's work");
+        view.Latest.Memory.UsedBytes.Should().Be(6_000);
+    }
+
+    [Fact]
+    public async Task should_keep_the_agents_cpu_when_the_hypervisor_never_said_the_machine_is_a_container()
+    {
+        UseCatalog(GuestsCatalog);
+        Answer(Reading(cpu: 12, usedBytes: 6_000));
+        _containerCpu.ReadAsync(Arg.Any<CatalogEnvironment>(), "ct-1", Arg.Any<CancellationToken>()).Returns<ContainerCpu?>(_ => throw new HttpRequestException("refused"));
+        var monitor = Monitor();
+
+        await monitor.SampleAsync(TestContext.Current.CancellationToken);
+
+        monitor.Current[Guest].Latest!.CpuPercent.Should().Be(12, "a VM is read right by its own agent: without the hypervisor nothing says it is a container");
     }
 
     [Fact]
@@ -199,5 +285,5 @@ public sealed class HostMetricsMonitorFixture
         _catalogService.Current.Returns(new CatalogState(parsed.Catalog, "/config/catalog.yaml", true, [], Now));
     }
 
-    private HostMetricsMonitor Monitor() => new(_catalogService, _infrastructure, [_source], _clock, NullLogger<HostMetricsMonitor>.Instance);
+    private HostMetricsMonitor Monitor() => new(_catalogService, _infrastructure, [_source], [_containerCpu], _clock, NullLogger<HostMetricsMonitor>.Instance);
 }

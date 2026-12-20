@@ -14,6 +14,7 @@ public static class ProxmoxServiceCollectionExtensions
         services.AddSingleton<ProxmoxSource>();
         services.AddSingleton<IWorkloadSource>(provider => provider.GetRequiredService<ProxmoxSource>());
         services.AddSingleton<IInfrastructureSource>(provider => provider.GetRequiredService<ProxmoxSource>());
+        services.AddSingleton<IContainerCpuSource>(provider => provider.GetRequiredService<ProxmoxSource>());
         services.AddSingleton<IEnvironmentConnector, ProxmoxEnvironmentConnector>();
 
         return services;
