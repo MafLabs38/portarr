@@ -3,6 +3,8 @@
 FROM node:26-alpine AS frontend
 WORKDIR /build
 COPY package.json yarn.lock ./
+# The stand-in of init-package-json (a resolution of package.json) must exist before the install.
+COPY tools/stubs ./tools/stubs
 # Node 26 no longer bundles Corepack: install it, it then provides the Yarn 1 of packageManager.
 RUN npm install -g corepack && corepack enable && yarn install --frozen-lockfile
 COPY frontend ./frontend
