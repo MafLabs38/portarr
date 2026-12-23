@@ -1,0 +1,8 @@
+{
+  "name": "init-package-json",
+  "version": "9.0.1",
+  "private": true,
+  "description": "Inert stand-in for init-package-json, only reached by `npm init`, which the release never runs. Drops promzard (GHSA-fc4x-77cm-c82f, no patched version) from the tree.",
+  "license": "GPL-3.0-or-later",
+  "main": "index.js"
+}

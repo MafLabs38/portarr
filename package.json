@@ -83,6 +83,7 @@
     "**/eslint/minimatch": "^11.0.10",
     "**/ignore-walk/minimatch": "^11.0.10",
     "**/libnpmdiff/minimatch": "^11.0.10",
-    "**/npm/minimatch": "^11.0.10"
+    "**/npm/minimatch": "^11.0.10",
+    "**/init-package-json": "file:./tools/stubs/init-package-json"
   }
 }
