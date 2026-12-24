@@ -155,4 +155,36 @@ public sealed class DockerMapperFixture
             new WorkloadMount(MountKind.Bind, "/srv/app/config", "/config"),
             new WorkloadMount(MountKind.Volume, "app-db-data", "/var/lib/postgresql/data"));
     }
+
+    private static ContainerSummary ListedAs(string image, string? imageId = null) =>
+        new("0123456789abcdef", ["/sonarr"], image, "running", "Up 1 hour", 1_700_000_000, null, ImageId: imageId);
+
+    [Theory]
+    [InlineData(new[] { "lscr.io/linuxserver/sonarr:latest", "lscr.io/linuxserver/sonarr:4.0.9" }, new[] { "lscr.io/linuxserver/sonarr@sha256:aa" }, "lscr.io/linuxserver/sonarr:4.0.9")]
+    [InlineData(new[] { "registry.homelab.example:5000/app:4", "registry.homelab.example:5000/app:4.0.9", "registry.homelab.example:5000/app:4.0" }, new string[0], "registry.homelab.example:5000/app:4.0.9")]
+    [InlineData(new[] { "lscr.io/linuxserver/sonarr:latest" }, new string[0], "lscr.io/linuxserver/sonarr:latest")]
+    [InlineData(new[] { "<none>:<none>" }, new[] { "lscr.io/linuxserver/sonarr@sha256:aa" }, "lscr.io/linuxserver/sonarr@sha256:aa")]
+    [InlineData(new string[0], new[] { "<none>@<none>" }, null)]
+    public void should_name_an_image_by_its_most_precise_version_tag_then_any_tag_then_the_digest_it_was_pulled_by(string[] tags, string[] digests, string? expected)
+    {
+        DockerMapper.NameOf(new ImageSummary("sha256:1", tags, digests)).Should().Be(expected);
+    }
+
+    [Fact]
+    public void should_name_an_image_that_the_host_lists_with_no_names_at_all_as_nothing()
+    {
+        DockerMapper.NameOf(new ImageSummary("sha256:1")).Should().BeNull();
+    }
+
+    [Fact]
+    public void should_show_the_name_of_the_image_of_a_container_listed_by_image_id_and_leave_the_others_as_listed()
+    {
+        var names = new Dictionary<string, string> { ["sha256:1"] = "lscr.io/linuxserver/sonarr:4.0.9", ["sha256:2"] = "example/other:1" };
+
+        DockerMapper.ToWorkload("e", ListedAs("sha256:1", "sha256:1"), names).Image.Should().Be("lscr.io/linuxserver/sonarr:4.0.9");
+        DockerMapper.ToWorkload("e", ListedAs("sha256:1"), names).Image.Should().Be("lscr.io/linuxserver/sonarr:4.0.9", "an engine that does not send the image id apart sends it as the image");
+        DockerMapper.ToWorkload("e", ListedAs("sha256:9", "sha256:9"), names).Image.Should().Be("sha256:9", "an id that the host did not name stays an id");
+        DockerMapper.ToWorkload("e", ListedAs("sha256:1", "sha256:1")).Image.Should().Be("sha256:1", "no list of images was read");
+        DockerMapper.ToWorkload("e", ListedAs("example/app:2", "sha256:2"), names).Image.Should().Be("example/app:2", "a container listed by name keeps the name it was created with");
+    }
 }

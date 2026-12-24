@@ -28,7 +28,7 @@ imageScanner:
 
 **Releases (D-132).** The same request takes `{ "kind": "release", "ref": "owner/name" }`: the latest GitHub release of that repository. The companion reads it through the GitHub API (anonymously, github.com only; the optional `PORTARR_SCANNER_GITHUB_TOKEN` set on the companion only lifts the rate limit, give it no repository permission: release scans are public repositories only), picks the SBOM asset (`*.cdx.json`, then `*.spdx.json`, then `sbom*.json`, then `bom.json`, 50 MiB at most, from github.com), runs `trivy sbom` on it and answers with the release tag as `version`. A release that publishes no SBOM is `failed` with the reason `no-sbom` (retried after a day, since a project may add one later), shown as "no SBOM published". Portarr asks for the public repositories its github.com source scans that publish a release, and for the repositories the `releases:` mapping of the catalog names (a private source repository maps to the public one that publishes its builds; a GitHub Enterprise Server's repositories are not asked, their `owner/name` could be another project's on github.com) ([catalog.md](../catalog.md#sources)).
 
-Every request carries `Authorization: Bearer <secret>`. Portarr asks **every 30 minutes** (5 after a failure), and on a manual refresh of the Maintenance page. An image created from an id (`sha256:…`) cannot be scanned and is not sent.
+Every request carries `Authorization: Bearer <secret>`. Portarr asks **every 30 minutes** (5 after a failure), and on a manual refresh of the Maintenance page. An image that is still known by its id only (`sha256:…`: the Docker connector found no name for it) cannot be scanned and is not sent.
 
 ## What Portarr shows
 
