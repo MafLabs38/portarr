@@ -25,7 +25,7 @@ public sealed partial class DockerWorkloadSource : IWorkloadSource
         _time = time ?? TimeProvider.System;
     }
 
-    /// <summary>The names of the images of one host, by image id, and when they were asked for (an empty answer of a host that does not allow the list included).</summary>
+    /// <summary>The names of the images of one host, by image id, and when they were asked for (empty for a host that does not allow the list).</summary>
     private sealed record ImageNames(DateTimeOffset ReadAt, IReadOnlyDictionary<string, string> ById);
 
     public bool Supports(CatalogEnvironment environment)
@@ -44,18 +44,17 @@ public sealed partial class DockerWorkloadSource : IWorkloadSource
     }
 
     /// <summary>
-    /// The names of the images that containers are listed by id for (<c>GET /images/json</c>). Optional: a socket proxy that does not allow the list of images (<c>IMAGES=1</c>) answers 403, and the
-    /// containers then keep their image id. Asked only when a container needs it, and again only when a container shows an id that the last answer did not have or after a while.
+    /// The names of the images of the host (<c>GET /images/json</c>), read only when a container is listed by image id and kept for a while. Optional: a socket proxy that does not allow the list of
+    /// images (<c>IMAGES=1</c>) answers 403, which is kept as an empty answer, and the containers then keep their image id.
     /// </summary>
     private async Task<IReadOnlyDictionary<string, string>?> ImageNamesAsync(CatalogEnvironment environment, List<ContainerSummary> containers, CancellationToken cancellationToken)
     {
-        var wanted = containers.Where(DockerMapper.IsListedByImageId).Select(container => container.ImageId ?? container.Image).ToHashSet(StringComparer.Ordinal);
-        if (wanted.Count == 0)
+        if (!containers.Exists(DockerMapper.IsListedByImageId))
         {
             return null;
         }
         var now = _time.GetUtcNow();
-        if (_imageNames.TryGetValue(environment.Id, out var kept) && now - kept.ReadAt < ImageNamesKept && wanted.All(kept.ById.ContainsKey))
+        if (_imageNames.TryGetValue(environment.Id, out var kept) && now - kept.ReadAt < ImageNamesKept)
         {
             return kept.ById;
         }
@@ -68,19 +67,16 @@ public sealed partial class DockerWorkloadSource : IWorkloadSource
                 var images = await response.Content.ReadFromJsonAsync(DockerJsonContext.Default.ListImageSummary, cancellationToken) ?? [];
                 foreach (var image in images)
                 {
-                    // An image the host has no name for keeps its id, and is remembered as such: it is not asked for again at every pass
-                    read[image.Id] = DockerMapper.NameOf(image) ?? image.Id;
+                    if (DockerMapper.NameOf(image) is { } name)
+                    {
+                        read[image.Id] = name;
+                    }
                 }
             }
         }
         catch (Exception exception) when (exception is HttpRequestException or System.Text.Json.JsonException)
         {
             // The names are a comfort: the containers are listed without them
-        }
-        // An id that the host did not list (the list is refused, or the image was removed while its container runs) is remembered too
-        foreach (var id in wanted.Where(id => !read.ContainsKey(id)))
-        {
-            read[id] = id;
         }
         _imageNames[environment.Id] = new ImageNames(now, read);
         return read;

@@ -161,10 +161,11 @@ public sealed class DockerMapperFixture
 
     [Theory]
     [InlineData(new[] { "lscr.io/linuxserver/sonarr:latest", "lscr.io/linuxserver/sonarr:4.0.9" }, new[] { "lscr.io/linuxserver/sonarr@sha256:aa" }, "lscr.io/linuxserver/sonarr:4.0.9")]
+    [InlineData(new[] { "registry.homelab.example:5000/app:4", "registry.homelab.example:5000/app:4.0.9", "registry.homelab.example:5000/app:4.0" }, new string[0], "registry.homelab.example:5000/app:4.0.9")]
     [InlineData(new[] { "lscr.io/linuxserver/sonarr:latest" }, new string[0], "lscr.io/linuxserver/sonarr:latest")]
     [InlineData(new[] { "<none>:<none>" }, new[] { "lscr.io/linuxserver/sonarr@sha256:aa" }, "lscr.io/linuxserver/sonarr@sha256:aa")]
     [InlineData(new string[0], new[] { "<none>@<none>" }, null)]
-    public void should_name_an_image_by_a_version_tag_then_any_tag_then_the_digest_it_was_pulled_by(string[] tags, string[] digests, string? expected)
+    public void should_name_an_image_by_its_most_precise_version_tag_then_any_tag_then_the_digest_it_was_pulled_by(string[] tags, string[] digests, string? expected)
     {
         DockerMapper.NameOf(new ImageSummary("sha256:1", tags, digests)).Should().Be(expected);
     }

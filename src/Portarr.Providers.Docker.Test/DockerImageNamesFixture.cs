@@ -106,5 +106,10 @@ public sealed class DockerImageNamesFixture : IDisposable
         listed.Should().HaveCount(2, "the containers are listed all the same");
         listed.Single(workload => workload.Name == "sonarr").Image.Should().Be("sha256:1");
         _imageLists.Should().Be(1);
+
+        // The operator allows the list on the proxy: the names come at the next reading, with nothing to restart
+        _imagesAllowed = true;
+        _time.Advance(TimeSpan.FromMinutes(6));
+        (await source.ListAsync(_environment, TestContext.Current.CancellationToken)).Single(workload => workload.Name == "sonarr").Image.Should().Be("lscr.io/linuxserver/sonarr:4.0.9");
     }
 }

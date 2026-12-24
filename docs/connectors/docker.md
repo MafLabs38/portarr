@@ -57,7 +57,7 @@ A tool that resolves an image before it creates the container (Terraform's Docke
 
 When a container is listed that way, Portarr reads the list of images of the host (`GET /images/json`, kept five minutes) and shows the name the host knows the image by: a version tag when it has one, else any tag, else the repository and digest it was pulled by. The update check and the vulnerability scan then work as for any other container.
 
-This needs `IMAGES=1` on the socket proxy. It allows every GET under `/images` (the list, the layers and history of an image, and its export), and no write with `POST=0`: less than what `CONTAINERS=1` already gives away. Without it the proxy answers 403 and nothing changes: the containers keep their image id. An image that was removed from the host while its container still runs has no name left and keeps its id too.
+This needs `IMAGES=1` on the socket proxy. It allows every GET under `/images` and no write with `POST=0`. That adds a second kind of read to what `CONTAINERS=1` gives away: the layers, the history and the export of every image of the host, so a secret baked into an image at build time can be read there. Portarr itself only asks for `/images/json`; a proxy that filters by path can allow that one alone. A container created after the last reading shows its image id for up to five minutes. Without it the proxy answers 403 and nothing changes: the containers keep their image id. An image that was removed from the host while its container still runs has no name left and keeps its id too.
 
 ## Machine card (Infrastructure)
 
