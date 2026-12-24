@@ -10,15 +10,42 @@ internal static class DockerMapper
 {
     private const string ComposeProjectLabel = "com.docker.compose.project";
 
-    public static Workload ToWorkload(string environmentId, ContainerSummary container)
+    private const string ImageIdPrefix = "sha256:";
+    private const string NoName = "<none>";
+
+    /// <summary>A container created from an image id (an infrastructure-as-code tool that resolves the image first does this) is listed with that id, not with the name of its image.</summary>
+    public static bool IsListedByImageId(ContainerSummary container) => container.Image.StartsWith(ImageIdPrefix, StringComparison.Ordinal);
+
+    /// <summary>The id of the image of a container, as the list of images names it (an engine that sends none apart sends it as the image).</summary>
+    public static string ImageKey(ContainerSummary container) => container.ImageId ?? container.Image;
+
+    /// <summary>
+    /// The name an image is known by on its host, to show and to look up in place of its id: a tag when it has one (the most precise version before <c>latest</c>: <c>4.0.9</c> before <c>4</c>, so that the
+    /// update check compares at the level the host knows; then in order, so that the answer does not change between two reads), else the repository and digest it was pulled by. Null when the host knows
+    /// no name for it (built locally and untagged).
+    /// </summary>
+    public static string? NameOf(ImageSummary image)
+    {
+        var tags = (image.RepoTags ?? []).Where(tag => !tag.Contains(NoName, StringComparison.Ordinal)).ToList();
+        return tags.Where(tag => !tag.EndsWith(":latest", StringComparison.Ordinal)).OrderByDescending(Precision).ThenBy(tag => tag, StringComparer.Ordinal).FirstOrDefault()
+            ?? tags.Order(StringComparer.Ordinal).FirstOrDefault()
+            ?? (image.RepoDigests ?? []).Where(digest => !digest.Contains(NoName, StringComparison.Ordinal)).Order(StringComparer.Ordinal).FirstOrDefault();
+    }
+
+    // How many parts the tag of a reference has (4.0.9 has three): the part after the last colon, which is the tag since a port is followed by a slash
+    private static int Precision(string reference) => reference[(reference.LastIndexOf(':') + 1)..].Count(letter => letter == '.');
+
+    public static Workload ToWorkload(string environmentId, ContainerSummary container, IReadOnlyDictionary<string, string>? imageNames = null)
     {
         var labels = container.Labels ?? new Dictionary<string, string>();
+        // Listed by image id: the name of the image, when the host gave one, is what a person and the registry lookup know
+        var image = IsListedByImageId(container) && imageNames is not null && imageNames.TryGetValue(ImageKey(container), out var named) ? named : container.Image;
 
         return new Workload(
             environmentId,
             container.Id,
             container.Names.Count > 0 ? container.Names[0].TrimStart('/') : container.Id[..12],
-            container.Image,
+            image,
             ParseState(container.State),
             ParseHealth(container.Status),
             container.Status,
