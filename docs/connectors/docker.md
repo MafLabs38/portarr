@@ -14,6 +14,7 @@ services:
     environment:
       CONTAINERS: 1   # list, inspect, stats, logs
       INFO: 1         # optional: host CPU count and memory for the Infrastructure page
+      IMAGES: 1       # optional: the names of the images, for containers created from an image id (see below)
       POST: 0         # no writes
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
@@ -45,9 +46,18 @@ When Portarr runs on the Docker host itself, it can use `unix:///var/run/docker.
 | Data | Endpoint used | Refresh |
 |---|---|---|
 | Containers, state, healthcheck, Compose project, mounts (bind mounts and named volumes: where their data lives, V3) | `GET /containers/json?all=true` | every 15 s |
+| The name of the image of a container created from an image id (optional, `IMAGES=1`) | `GET /images/json` | when such a container is listed, at most every 5 min |
 | CPU (cores) and memory (without page cache) | `GET /containers/{name}/stats?stream=false` | on demand, every 5 s on the container page |
 | Logs (stdout/stderr, timestamps) | `GET /containers/{name}/logs?follow=true` | live (server-sent events) |
 | The TTY flag of a container (to read its logs; a read-only socket proxy that allows the container list and logs allows this too) and, on a host that declares a GPU exporter, whether it was created with the NVIDIA runtime or a GPU device request (D-120) | `GET /containers/{id}/json` | on demand; the GPU part once per container, at most 20 per pass |
+
+## Containers created from an image id
+
+A tool that resolves an image before it creates the container (Terraform's Docker provider, for one) creates it from the image id, and the engine then lists the container with `sha256:…` in place of the name of its image. Such an image has no version to compare and cannot be scanned (reason `image-id`).
+
+When a container is listed that way, Portarr reads the list of images of the host (`GET /images/json`, kept five minutes) and shows the name the host knows the image by: a version tag when it has one, else any tag, else the repository and digest it was pulled by. The update check and the vulnerability scan then work as for any other container.
+
+This needs `IMAGES=1` on the socket proxy. It allows every GET under `/images` (the list, the layers and history of an image, and its export), and no write with `POST=0`: less than what `CONTAINERS=1` already gives away. Without it the proxy answers 403 and nothing changes: the containers keep their image id. An image that was removed from the host while its container still runs has no name left and keeps its id too.
 
 ## Machine card (Infrastructure)
 

@@ -12,12 +12,21 @@ namespace Portarr.Providers.Docker;
 /// </summary>
 public sealed partial class DockerWorkloadSource : IWorkloadSource
 {
-    private readonly DockerHttpClientFactory _clients;
+    /// <summary>How long the names of the images of a host are kept, and how long a host that refuses to list them is left alone.</summary>
+    private static readonly TimeSpan ImageNamesKept = TimeSpan.FromMinutes(5);
 
-    public DockerWorkloadSource(DockerHttpClientFactory clients)
+    private readonly DockerHttpClientFactory _clients;
+    private readonly TimeProvider _time;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ImageNames> _imageNames = new(StringComparer.Ordinal);
+
+    public DockerWorkloadSource(DockerHttpClientFactory clients, TimeProvider? time = null)
     {
         _clients = clients;
+        _time = time ?? TimeProvider.System;
     }
+
+    /// <summary>The names of the images of one host, by image id, and when they were asked for (an empty answer of a host that does not allow the list included).</summary>
+    private sealed record ImageNames(DateTimeOffset ReadAt, IReadOnlyDictionary<string, string> ById);
 
     public bool Supports(CatalogEnvironment environment)
     {
@@ -29,7 +38,52 @@ public sealed partial class DockerWorkloadSource : IWorkloadSource
         using var timeout = Timeout(TimeSpan.FromSeconds(10), cancellationToken);
         var containers = await Client(environment).GetFromJsonAsync("containers/json?all=true", DockerJsonContext.Default.ListContainerSummary, timeout.Token);
 
-        return (containers ?? []).Select(container => DockerMapper.ToWorkload(environment.Id, container)).ToList();
+        var listed = containers ?? [];
+        var names = await ImageNamesAsync(environment, listed, timeout.Token);
+        return listed.Select(container => DockerMapper.ToWorkload(environment.Id, container, names)).ToList();
+    }
+
+    /// <summary>
+    /// The names of the images that containers are listed by id for (<c>GET /images/json</c>). Optional: a socket proxy that does not allow the list of images (<c>IMAGES=1</c>) answers 403, and the
+    /// containers then keep their image id. Asked only when a container needs it, and again only when a container shows an id that the last answer did not have or after a while.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, string>?> ImageNamesAsync(CatalogEnvironment environment, List<ContainerSummary> containers, CancellationToken cancellationToken)
+    {
+        var wanted = containers.Where(DockerMapper.IsListedByImageId).Select(container => container.ImageId ?? container.Image).ToHashSet(StringComparer.Ordinal);
+        if (wanted.Count == 0)
+        {
+            return null;
+        }
+        var now = _time.GetUtcNow();
+        if (_imageNames.TryGetValue(environment.Id, out var kept) && now - kept.ReadAt < ImageNamesKept && wanted.All(kept.ById.ContainsKey))
+        {
+            return kept.ById;
+        }
+        var read = new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            using var response = await Client(environment).GetAsync("images/json", cancellationToken);
+            if (response.IsSuccessStatusCode)
+            {
+                var images = await response.Content.ReadFromJsonAsync(DockerJsonContext.Default.ListImageSummary, cancellationToken) ?? [];
+                foreach (var image in images)
+                {
+                    // An image the host has no name for keeps its id, and is remembered as such: it is not asked for again at every pass
+                    read[image.Id] = DockerMapper.NameOf(image) ?? image.Id;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is HttpRequestException or System.Text.Json.JsonException)
+        {
+            // The names are a comfort: the containers are listed without them
+        }
+        // An id that the host did not list (the list is refused, or the image was removed while its container runs) is remembered too
+        foreach (var id in wanted.Where(id => !read.ContainsKey(id)))
+        {
+            read[id] = id;
+        }
+        _imageNames[environment.Id] = new ImageNames(now, read);
+        return read;
     }
 
     public async Task<WorkloadUsage?> GetUsageAsync(CatalogEnvironment environment, string workloadName, CancellationToken cancellationToken)

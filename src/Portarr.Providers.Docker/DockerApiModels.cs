@@ -13,7 +13,14 @@ internal sealed record ContainerSummary(
     [property: JsonPropertyName("Created")] long Created,
     [property: JsonPropertyName("Labels")] IReadOnlyDictionary<string, string>? Labels,
     [property: JsonPropertyName("Ports")] IReadOnlyList<ContainerPort>? Ports = null,
-    [property: JsonPropertyName("Mounts")] IReadOnlyList<ContainerMount>? Mounts = null);
+    [property: JsonPropertyName("Mounts")] IReadOnlyList<ContainerMount>? Mounts = null,
+    [property: JsonPropertyName("ImageID")] string? ImageId = null);
+
+/// <summary>An image of the host as <c>GET /images/json</c> lists it: the names it is known by. An image pulled by digest has no tag; one that lost its tag to a newer pull has <c>&lt;none&gt;:&lt;none&gt;</c>.</summary>
+internal sealed record ImageSummary(
+    [property: JsonPropertyName("Id")] string Id,
+    [property: JsonPropertyName("RepoTags")] IReadOnlyList<string>? RepoTags = null,
+    [property: JsonPropertyName("RepoDigests")] IReadOnlyList<string>? RepoDigests = null);
 
 /// <summary>A mount of a listed container: <c>Type</c> bind, volume, tmpfs…; <c>Name</c> is set for volumes.</summary>
 internal sealed record ContainerMount(
@@ -68,6 +75,7 @@ internal sealed record DockerInfo(
 
 [JsonSerializable(typeof(DockerInfo))]
 [JsonSerializable(typeof(List<ContainerSummary>))]
+[JsonSerializable(typeof(List<ImageSummary>))]
 [JsonSerializable(typeof(ContainerInspect))]
 [JsonSerializable(typeof(ContainerStats))]
 internal sealed partial class DockerJsonContext : JsonSerializerContext;

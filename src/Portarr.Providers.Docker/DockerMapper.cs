@@ -10,15 +10,35 @@ internal static class DockerMapper
 {
     private const string ComposeProjectLabel = "com.docker.compose.project";
 
-    public static Workload ToWorkload(string environmentId, ContainerSummary container)
+    private const string ImageIdPrefix = "sha256:";
+    private const string NoName = "<none>";
+
+    /// <summary>A container created from an image id (an infrastructure-as-code tool that resolves the image first does this) is listed with that id, not with the name of its image.</summary>
+    public static bool IsListedByImageId(ContainerSummary container) => container.Image.StartsWith(ImageIdPrefix, StringComparison.Ordinal);
+
+    /// <summary>
+    /// The name an image is known by on its host, to show and to look up in place of its id: a tag when it has one (a version before <c>latest</c>, then in order, so that the answer does not change between
+    /// two reads), else the repository and digest it was pulled by. Null when the host knows no name for it (built locally and untagged).
+    /// </summary>
+    public static string? NameOf(ImageSummary image)
+    {
+        var tags = (image.RepoTags ?? []).Where(tag => !tag.Contains(NoName, StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList();
+        return tags.Find(tag => !tag.EndsWith(":latest", StringComparison.Ordinal))
+            ?? tags.FirstOrDefault()
+            ?? (image.RepoDigests ?? []).Where(digest => !digest.Contains(NoName, StringComparison.Ordinal)).Order(StringComparer.Ordinal).FirstOrDefault();
+    }
+
+    public static Workload ToWorkload(string environmentId, ContainerSummary container, IReadOnlyDictionary<string, string>? imageNames = null)
     {
         var labels = container.Labels ?? new Dictionary<string, string>();
+        // Listed by image id: the name of the image, when the host gave one, is what a person and the registry lookup know
+        var image = IsListedByImageId(container) && imageNames is not null && imageNames.TryGetValue(container.ImageId ?? container.Image, out var named) ? named : container.Image;
 
         return new Workload(
             environmentId,
             container.Id,
             container.Names.Count > 0 ? container.Names[0].TrimStart('/') : container.Id[..12],
-            container.Image,
+            image,
             ParseState(container.State),
             ParseHealth(container.Status),
             container.Status,
