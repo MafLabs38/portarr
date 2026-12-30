@@ -320,10 +320,10 @@
   resolved "https://registry.yarnpkg.com/@exodus/bytes/-/bytes-1.16.0.tgz#954c9d9dd7eec15b966b2e8f2d883c04295b720c"
   integrity sha512-IcpW84uEn3N7ETtNZMlxKhfl6Pec8rUNGOTBtWbK1FKhJxIFAptZyVrvVRVBimAJxJCgc3PxepxkdWWG4DVzfA==
 
-"@fontsource/fredoka@5.3.1":
-  version "5.3.1"
-  resolved "https://registry.yarnpkg.com/@fontsource/fredoka/-/fredoka-5.3.1.tgz#62149acd28478a1c71423751c4647b932593c169"
-  integrity sha512-SlxQ/5ycMIup/ydXYrXJylo2b1Mw9h4efFKtbJQc2HsKtJDz0229qr5wY7McOiwIxpY5xJKBk6y+sLyOAf1E+g==
+"@fontsource/fredoka@6.0.0":
+  version "6.0.0"
+  resolved "https://registry.yarnpkg.com/@fontsource/fredoka/-/fredoka-6.0.0.tgz#da0e99fb523eb64fa17365cf00feeeead44d1e34"
+  integrity sha512-OYOtrtNoKMv6pao70YRNjdgwv5Ad4Da8/5sEtrJaaWjmwCd54K88TDGnSx1ilsEYcmA74tqh/ho5+mf4+G8Zeg==
 
 "@fontsource/jetbrains-mono@5.3.1":
   version "5.3.1"
