@@ -55,7 +55,7 @@ public sealed partial class PortalService : IPortalService
     private readonly ICatalogAuditLog _auditLog;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<PortalService> _logger;
-    private readonly object _cacheLock = new();
+    private readonly Lock _cacheLock = new();
     private (string Path, DateTime Modified, long Length, PortalLogoFile? File, string? Problem)? _cache;
 
     public PortalService(
