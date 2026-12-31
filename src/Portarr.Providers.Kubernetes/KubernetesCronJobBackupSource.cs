@@ -66,7 +66,7 @@ public sealed class KubernetesCronJobBackupSource : IBackupSource
             .Where(job => job.Metadata.Namespace == cronJob.Metadata.Namespace && job.Metadata.OwnerReferences?.Any(o => o.Kind == "CronJob" && o.Name == cronJob.Metadata.Name) == true)
             .ToList();
 
-        DateTimeOffset? Finished(BatchJob job, string type) => job.Status?.Conditions?.FirstOrDefault(c => c.Type == type && c.Status == "True") is { } condition
+        static DateTimeOffset? Finished(BatchJob job, string type) => job.Status?.Conditions?.FirstOrDefault(c => c.Type == type && c.Status == "True") is { } condition
             ? job.Status.CompletionTime ?? condition.LastTransitionTime
             : null;
 
