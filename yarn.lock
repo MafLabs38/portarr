@@ -325,10 +325,10 @@
   resolved "https://registry.yarnpkg.com/@fontsource/fredoka/-/fredoka-6.0.0.tgz#da0e99fb523eb64fa17365cf00feeeead44d1e34"
   integrity sha512-OYOtrtNoKMv6pao70YRNjdgwv5Ad4Da8/5sEtrJaaWjmwCd54K88TDGnSx1ilsEYcmA74tqh/ho5+mf4+G8Zeg==
 
-"@fontsource/jetbrains-mono@6.0.0":
-  version "6.0.0"
-  resolved "https://registry.yarnpkg.com/@fontsource/jetbrains-mono/-/jetbrains-mono-6.0.0.tgz#50749f01a3d43490583862940104b335b1a94db2"
-  integrity sha512-S4DbTHiYD4Vt6i84EbC9TJPpk2WdanSxkNYrMvNhV0HW/mR3MWftWpsMNe2/7zwutbDrcsRuOfsl5ZSgnE/Olw==
+"@fontsource/jetbrains-mono@6.0.1":
+  version "6.0.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/jetbrains-mono/-/jetbrains-mono-6.0.1.tgz#78fac1c1d89a13c1f9c05c21201ac472137795c3"
+  integrity sha512-MDLianKJH5ftjBiobI6ZkzSiAbdjudgtSSw2EcNQcktx0mAYdhfcVa1fQIE91Fd0Ii9BU7kYCO1LlPbAZr6PKQ==
 
 "@fontsource/nunito@6.0.0":
   version "6.0.0"
