@@ -325,15 +325,15 @@
   resolved "https://registry.yarnpkg.com/@fontsource/fredoka/-/fredoka-6.0.0.tgz#da0e99fb523eb64fa17365cf00feeeead44d1e34"
   integrity sha512-OYOtrtNoKMv6pao70YRNjdgwv5Ad4Da8/5sEtrJaaWjmwCd54K88TDGnSx1ilsEYcmA74tqh/ho5+mf4+G8Zeg==
 
-"@fontsource/jetbrains-mono@6.0.0":
-  version "6.0.0"
-  resolved "https://registry.yarnpkg.com/@fontsource/jetbrains-mono/-/jetbrains-mono-6.0.0.tgz#50749f01a3d43490583862940104b335b1a94db2"
-  integrity sha512-S4DbTHiYD4Vt6i84EbC9TJPpk2WdanSxkNYrMvNhV0HW/mR3MWftWpsMNe2/7zwutbDrcsRuOfsl5ZSgnE/Olw==
+"@fontsource/jetbrains-mono@6.0.1":
+  version "6.0.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/jetbrains-mono/-/jetbrains-mono-6.0.1.tgz#78fac1c1d89a13c1f9c05c21201ac472137795c3"
+  integrity sha512-MDLianKJH5ftjBiobI6ZkzSiAbdjudgtSSw2EcNQcktx0mAYdhfcVa1fQIE91Fd0Ii9BU7kYCO1LlPbAZr6PKQ==
 
-"@fontsource/nunito@6.0.0":
-  version "6.0.0"
-  resolved "https://registry.yarnpkg.com/@fontsource/nunito/-/nunito-6.0.0.tgz#35563f9f83e0cafc2c62dfd1ec64447ab2d67fcf"
-  integrity sha512-vGan0V7Bano5Y2F2/E/y7PVx509Mst2ab6KVZlI15v29nPk6tfEHGqwtH6Vhse+s74hiDOVsG0JY7SpiXm0XqQ==
+"@fontsource/nunito@6.0.1":
+  version "6.0.1"
+  resolved "https://registry.yarnpkg.com/@fontsource/nunito/-/nunito-6.0.1.tgz#d5ec59235d5fa8d624a633cb68367b13e358182e"
+  integrity sha512-5D4RC7q7+OjaExrKQX+QHCONxd/clJL95Cn24QywTG/QoR2AHO47dMFqRVSjPOt2O0qvCxM/kByemwqiKgyJpg==
 
 "@gar/promise-retry@^1.0.0", "@gar/promise-retry@^1.0.2", "@gar/promise-retry@^1.0.3":
   version "1.0.3"
@@ -1098,17 +1098,17 @@
   resolved "https://registry.yarnpkg.com/@sonarsource/analyzer-commons-configurations/-/analyzer-commons-configurations-2.31.0-5284.tgz#978578f9c68de1d5e45ebcc51faa8c2f0eacdc69"
   integrity sha512-ruk3blMs9BE9RNSp9LPpWZAIjxJmq4Cp00E3cELIHz7Kym3WxdWGRlKOMYLRQ5tJg/de7jN5AtEElY3bGIfTcw==
 
-"@tanstack/query-core@5.108.10":
-  version "5.108.10"
-  resolved "https://registry.yarnpkg.com/@tanstack/query-core/-/query-core-5.108.10.tgz#40548cfa32b4f0a92726bd7e95c2cbd2ddb72dc3"
-  integrity sha512-/zvNRtTcdAwooC1zwUYbKBGS+/hEb2cBDqYK7fNjVIa4MiNlURN6LL4Eagb3ZQexJoIGcgSq8j2rW4SyFMFGEg==
+"@tanstack/query-core@5.109.0":
+  version "5.109.0"
+  resolved "https://registry.yarnpkg.com/@tanstack/query-core/-/query-core-5.109.0.tgz#d74da7f6abb4a2fd6db22da808184b7e08db9e3e"
+  integrity sha512-D4HU6uqb2+PQfew0sr2nPJNrN3r10DNohrrlRoqaPXu8UznIt0VlIpfVRAlihfnmt3J0clIc/inD5qja5c2Weg==
 
-"@tanstack/react-query@5.108.10":
-  version "5.108.10"
-  resolved "https://registry.yarnpkg.com/@tanstack/react-query/-/react-query-5.108.10.tgz#a768655b88206498077238d7ee9909726b1c108c"
-  integrity sha512-HkZpBMJxoi8ueAC2Zyz3QjcOIB6I0S6F2fkF07tH4M0SigD84rr+5VrIcavhfXgP9ihm67RE8WOiP53EpgzM6w==
+"@tanstack/react-query@5.109.0":
+  version "5.109.0"
+  resolved "https://registry.yarnpkg.com/@tanstack/react-query/-/react-query-5.109.0.tgz#c52412f98200006ba125d2b2c7da73012da8243e"
+  integrity sha512-qjyRLMe2kAm2yfoKdj+epKcQ/OcFggVDvDAr1MHxrOnoRKTx9oHqdynnVXjuIG8NsP861td1QvwD4OTesUSdwg==
   dependencies:
-    "@tanstack/query-core" "5.108.10"
+    "@tanstack/query-core" "5.109.0"
 
 "@testing-library/dom@10.4.2":
   version "10.4.2"
@@ -3634,16 +3634,16 @@ js-tokens@^4.0.0:
   integrity sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==
 
 js-yaml@^4.1.0:
-  version "4.3.2"
-  resolved "https://registry.yarnpkg.com/js-yaml/-/js-yaml-4.3.2.tgz#8e44fb14a2643c59726bb15787b5f1512cb3d3fb"
-  integrity sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==
+  version "4.3.3"
+  resolved "https://registry.yarnpkg.com/js-yaml/-/js-yaml-4.3.3.tgz#05026444ba28c5fcb391f1cc6a318784b9f26687"
+  integrity sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==
   dependencies:
     argparse "^2.0.1"
 
 js-yaml@^5.4.1:
-  version "5.6.1"
-  resolved "https://registry.yarnpkg.com/js-yaml/-/js-yaml-5.6.1.tgz#9e6607e8d61fbcb0a4570a57972ec15cdf16d3ae"
-  integrity sha512-4JvNA7WykflevZVCbqF7eXF6rlAf6MJnjaHtglP4ZL5IILblKtqDvlrQPoGZ9UayRXn+C8SRMCMj7YV7YJlPrw==
+  version "5.6.2"
+  resolved "https://registry.yarnpkg.com/js-yaml/-/js-yaml-5.6.2.tgz#eb10649a999799cf8564de745dbf0e15165c8bda"
+  integrity sha512-sdRI1lX9CcF2TGbGBgpzy7A4+IBwOKVtasPmXuU/L/vrW2IJABgSUpsZu0+N1OoSSsIgarWLaFCR7VvqQv2/5w==
   dependencies:
     argparse "^3.0.3"
 
