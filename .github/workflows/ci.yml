@@ -289,7 +289,7 @@ jobs:
           /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
           /d:sonar.cs.vscoveragexml.reportsPaths="coverage/**/*.xml"
           /d:sonar.javascript.lcov.reportPaths="coverage/coverage-frontend/lcov.info,coverage/coverage-frontend/scanner.lcov.info"
-          /d:sonar.coverage.exclusions="**/obj/**,**/*.g.cs,**/__tests__/**,**/__mocks__/**,tests/**"
+          /d:sonar.coverage.exclusions="**/obj/**,**/*.g.cs,**/__tests__/**,**/__mocks__/**,tests/**,tools/**"
           /d:sonar.cs.roslyn.ignoreIssues=true
           /d:sonar.issue.ignore.multicriteria=e1,e2,e3
           /d:sonar.issue.ignore.multicriteria.e1.ruleKey=typescript:S2068
@@ -302,6 +302,16 @@ jobs:
       - run: dotnet build src/Portarr.sln
       - name: End SonarQube analysis
         run: dotnet sonarscanner end /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
+      # Whatever the gate said, the log and the summary of the run tell why (failed conditions, open issues, hotspots to review), so that nobody, person or agent, has to open the server to know.
+      - name: What SonarQube found
+        if: always()
+        env:
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_PROJECT_KEY: ${{ github.repository_owner }}_${{ github.event.repository.name }}
+          SONAR_PULL_REQUEST: ${{ github.event.pull_request.number }}
+          SONAR_BRANCH: ${{ github.event_name == 'pull_request' && '' || github.ref_name }}
+        run: python3 tools/sonar/report.py
 
   security:
     name: security
